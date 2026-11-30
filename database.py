@@ -2445,6 +2445,22 @@ def seed_default_finance(conn):
             """)
         conn.execute("INSERT OR REPLACE INTO config (key, value) VALUES ('ensure_jesus_perez_trujillo_active_v1', '1')")
 
+    # Update CEDI TRUJILLO contact to Alberto Perez
+    if not conn.execute("SELECT value FROM config WHERE key='update_cedi_trujillo_contact_v1'").fetchone():
+        conn.execute("""
+            UPDATE lindley_plans
+            SET contact_name = 'Alberto Perez',
+                contact_email = 'alberto.pereze@aclogistica.pe'
+            WHERE name = 'CEDI TRUJILLO'
+        """)
+        conn.execute("""
+            UPDATE lindley_contacts
+            SET contact_name = 'Alberto Perez',
+                email = 'alberto.pereze@aclogistica.pe'
+            WHERE plant = 'CEDI TRUJILLO'
+        """)
+        conn.execute("INSERT OR REPLACE INTO config (key, value) VALUES ('update_cedi_trujillo_contact_v1', '1')")
+
     conn.commit()
 
 

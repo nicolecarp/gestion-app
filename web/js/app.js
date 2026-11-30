@@ -5554,7 +5554,7 @@ function buildLindleyPlanPayload(plan) {
             calor: t.calor === 'SI' ? 'S' : 'N',
             quimicos: t.quimicos === 'SI' ? 'S' : 'N',
             obra_civil: t.obra_civil === 'SI' ? 'S' : 'N',
-            electrico: t.electrico_loto === 'SI' ? 'S' : 'N',
+            electrico: (/CEDI|MEGA/i.test(plan.name || '') ? 'N' : (t.electrico_loto === 'SI' ? 'S' : 'N')),
         };
     }
 

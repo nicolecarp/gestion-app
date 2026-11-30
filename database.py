@@ -2394,6 +2394,23 @@ def seed_default_finance(conn):
         """)
         conn.execute("INSERT OR REPLACE INTO config (key, value) VALUES ('add_jesus_perez_trujillo_desc_v1', '1')")
 
+    # Add Manuel Romero (75081873) to TRUJILLO & CEDI TRUJILLO
+    if not conn.execute("SELECT value FROM config WHERE key='add_manuel_romero_trujillo_v1'").fetchone():
+        exists = conn.execute("SELECT 1 FROM lindley_technicians WHERE tech_group='TRUJILLO' AND dni='75081873'").fetchone()
+        if not exists:
+            conn.execute("""
+                INSERT INTO lindley_technicians (
+                    tech_group, short_name, dni, web_full_name, is_active,
+                    altura, confinado, calor, quimicos, obra_civil, electrico_loto, notes, sort_order
+                ) VALUES ('TRUJILLO', 'Manuel Romero', '75081873', 'ROMERO MEDINA MANUEL JEANPIERS', 1, 'NO', 'NO', 'NO', 'SI', 'NO', 'NO', 'SIN LOTO', 22)
+            """)
+        conn.execute("""
+            UPDATE lindley_plans
+            SET activity_text = 'Javier Llontop, Julio Llontop, Jose Laguna, Diego Obando, Jesus Perez, Manuel Romero y Gonzalo Arizaga: Control de plagas, roedores, aves, fumigación (SIN LOTO); Javier Llontop, Diego Obando y Gonzalo Arizaga: cambio de placas entomologicas de insectocutores (CON LOTO)'
+            WHERE name = 'TRUJILLO'
+        """)
+        conn.execute("INSERT OR REPLACE INTO config (key, value) VALUES ('add_manuel_romero_trujillo_v1', '1')")
+
     conn.commit()
 
 

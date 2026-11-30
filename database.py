@@ -2421,6 +2421,16 @@ def seed_default_finance(conn):
         """)
         conn.execute("INSERT OR REPLACE INTO config (key, value) VALUES ('enable_loto_manuel_romero_v1', '1')")
 
+    # Remove Jose Laguna (77569770) from TRUJILLO & CEDI TRUJILLO
+    if not conn.execute("SELECT value FROM config WHERE key='remove_jose_laguna_trujillo_v1'").fetchone():
+        conn.execute("DELETE FROM lindley_technicians WHERE tech_group = 'TRUJILLO' AND dni = '77569770'")
+        conn.execute("""
+            UPDATE lindley_plans
+            SET activity_text = 'Javier Llontop, Julio Llontop, Diego Obando, Jesus Perez, Manuel Romero y Gonzalo Arizaga: Control de plagas, roedores, aves, fumigación (SIN LOTO); Javier Llontop, Diego Obando, Manuel Romero y Gonzalo Arizaga: cambio de placas entomologicas de insectocutores (CON LOTO)'
+            WHERE name = 'TRUJILLO'
+        """)
+        conn.execute("INSERT OR REPLACE INTO config (key, value) VALUES ('remove_jose_laguna_trujillo_v1', '1')")
+
     conn.commit()
 
 

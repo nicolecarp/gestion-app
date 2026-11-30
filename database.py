@@ -2431,6 +2431,20 @@ def seed_default_finance(conn):
         """)
         conn.execute("INSERT OR REPLACE INTO config (key, value) VALUES ('remove_jose_laguna_trujillo_v1', '1')")
 
+    # Ensure Jesus Perez (74831033) is active in TRUJILLO on all environments
+    if not conn.execute("SELECT value FROM config WHERE key='ensure_jesus_perez_trujillo_active_v1'").fetchone():
+        row_jp = conn.execute("SELECT id FROM lindley_technicians WHERE tech_group = 'TRUJILLO' AND dni = '74831033'").fetchone()
+        if row_jp:
+            conn.execute("UPDATE lindley_technicians SET is_active = 1, quimicos = 'SI', electrico_loto = 'NO' WHERE id = ?", (row_jp['id'],))
+        else:
+            conn.execute("""
+                INSERT INTO lindley_technicians (
+                    tech_group, short_name, dni, web_full_name, is_active,
+                    altura, confinado, calor, quimicos, obra_civil, electrico_loto, notes, sort_order
+                ) VALUES ('TRUJILLO', 'Perez Rodriguez', '74831033', 'PEREZ RODRIGUEZ JESUS MANUEL', 1, 'NO', 'NO', 'NO', 'SI', 'NO', 'NO', 'SIN LOTO', 19)
+            """)
+        conn.execute("INSERT OR REPLACE INTO config (key, value) VALUES ('ensure_jesus_perez_trujillo_active_v1', '1')")
+
     conn.commit()
 
 

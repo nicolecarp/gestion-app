@@ -5537,7 +5537,10 @@ function buildLindleyPlanPayload(plan) {
     const startInput = document.getElementById('lindleyStartDate');
     const endInput = document.getElementById('lindleyEndDate');
     const startDate = (startInput && startInput.value) || state.lindleyStartDate || (_lindleyAutoCache && _lindleyAutoCache.default_start_date) || '';
-    const endDate = (endInput && endInput.value) || state.lindleyEndDate || (_lindleyAutoCache && _lindleyAutoCache.default_end_date) || '';
+    let endDate = (endInput && endInput.value) || state.lindleyEndDate || (_lindleyAutoCache && _lindleyAutoCache.default_end_date) || '';
+    if (Number(plan.custom_end_day) > 0 && /^\d{4}-\d{2}-/.test(startDate)) {
+        endDate = startDate.slice(0, 8) + String(plan.custom_end_day).padStart(2, '0');
+    }
 
     const webCodes = (plan.web_codes || '').split(',').map(s => s.trim()).filter(Boolean);
     const workers = {};

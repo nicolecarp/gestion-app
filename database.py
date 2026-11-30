@@ -2236,6 +2236,15 @@ def seed_default_finance(conn):
                 VALUES (?, ?, ?, ?)
             """, (name, amt, dday, cid))
 
+    # Activate Arequipa and Cusco (01 al 10)
+    try:
+        conn.execute("ALTER TABLE lindley_plans ADD COLUMN custom_end_day INTEGER DEFAULT 0")
+    except Exception:
+        pass
+    if not conn.execute("SELECT value FROM config WHERE key='activate_aqp_cuz_dec_v1'").fetchone():
+        conn.execute("UPDATE lindley_plans SET is_active_month = 1, custom_end_day = 10 WHERE name IN ('AREQUIPA', 'CUSCO')")
+        conn.execute("INSERT OR REPLACE INTO config (key, value) VALUES ('activate_aqp_cuz_dec_v1', '1')")
+
     conn.commit()
 
 

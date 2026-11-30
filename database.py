@@ -2373,6 +2373,18 @@ def seed_default_finance(conn):
 
         conn.execute("INSERT OR REPLACE INTO config (key, value) VALUES ('sync_aqp_cuz_real_plans_v1', '1')")
 
+    # Add Dany Rios (80242826) to PUCUSANA without MATPEL or LOTO
+    if not conn.execute("SELECT value FROM config WHERE key='add_dany_rios_pucusana_v1'").fetchone():
+        exists = conn.execute("SELECT 1 FROM lindley_technicians WHERE tech_group='PUCUSANA' AND dni='80242826'").fetchone()
+        if not exists:
+            conn.execute("""
+                INSERT INTO lindley_technicians (
+                    tech_group, short_name, dni, web_full_name, is_active,
+                    altura, confinado, calor, quimicos, obra_civil, electrico_loto, notes, sort_order
+                ) VALUES ('PUCUSANA', 'Rios Dany', '80242826', 'RIOS GERMAN DANY PAUL', 1, 'NO', 'NO', 'NO', 'NO', 'NO', 'NO', 'Sin MATPEL ni LOTO', 3)
+            """)
+        conn.execute("INSERT OR REPLACE INTO config (key, value) VALUES ('add_dany_rios_pucusana_v1', '1')")
+
     conn.commit()
 
 

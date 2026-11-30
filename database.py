@@ -2461,6 +2461,11 @@ def seed_default_finance(conn):
         """)
         conn.execute("INSERT OR REPLACE INTO config (key, value) VALUES ('update_cedi_trujillo_contact_v1', '1')")
 
+    # Set OC override 4501214040 for AREQUIPA
+    if not conn.execute("SELECT value FROM config WHERE key='set_aqp_oc_override_dec_v1'").fetchone():
+        conn.execute("UPDATE lindley_plans SET oc_override = '4501214040' WHERE name = 'AREQUIPA'")
+        conn.execute("INSERT OR REPLACE INTO config (key, value) VALUES ('set_aqp_oc_override_dec_v1', '1')")
+
     conn.commit()
 
 

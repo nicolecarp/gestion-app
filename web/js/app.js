@@ -5796,6 +5796,54 @@ function copyLindleySuperPanel() {
         $list.append($btn);
     });
     $panel.append($list);
+    var $extractBtn = $('<button type="button" id="nicoleExtractIdsBtn" style="margin-top:8px;width:100%;background:#0f766e;color:#f0fdfa;font-weight:700;border:1px solid #14b8a6;border-radius:8px;padding:7px 9px;cursor:pointer;font-size:12px">📋 Extraer IDs del mes</button>');
+    $extractBtn.on('click', function() {
+        var rows = $('#example2').DataTable().rows().data().toArray();
+        if (!rows.length) { alert('No se encontraron filas en la tabla.'); return; }
+        var sorted = rows.slice().sort(function(a, b) { return Number(b.id) - Number(a.id); });
+        var targetMonth = (sorted[0].fechaInicio || '').slice(0, 7);
+        function detectSede(r) {
+            var mail = (r.correoContratante || '').toLowerCase();
+            var nom  = (r.nomContratante || '').toLowerCase();
+            var desc = (r.descripcionTrabajo || '').toLowerCase();
+            if (mail.indexOf('alvarado') !== -1) return 'IQUITOS';
+            if (mail.indexOf('mvara') !== -1 || nom.indexOf('vara') !== -1) return 'PUCUSANA';
+            if (mail.indexOf('hinojosa') !== -1) return 'MEGA VES';
+            if (mail.indexOf('ullilen') !== -1) return 'MEGA DUEÑAS';
+            if (mail.indexOf('mendoza') !== -1) return 'MEGA HUACHIPA';
+            if (mail.indexOf('yaire') !== -1 || nom.indexOf('castaneda') !== -1 || nom.indexOf('castañeda') !== -1) return 'ZARATE';
+            if (mail.indexOf('kenyhi') !== -1 || mail.indexOf('alberto.pereze') !== -1) return 'CEDI TRUJILLO';
+            if (mail.indexOf('sarango') !== -1 || mail.indexOf('chavesta') !== -1) return 'TRUJILLO';
+            if (mail.indexOf('luis.felix') !== -1 || desc.indexOf('fumigación de equipos') !== -1 || desc.indexOf('fumigacion de equipos') !== -1) return 'VEND FUMIGACION';
+            if (mail.indexOf('xihomara') !== -1 || desc.indexOf('control de roedores') !== -1) return 'VEND ROEDORES';
+            if (mail.indexOf('clirat') !== -1 || nom.indexOf('lira') !== -1 || mail.indexOf('adiaz') !== -1) return 'AREQUIPA';
+            if (mail.indexOf('araujo') !== -1) return 'CUSCO';
+            return (r.nomContratante || 'OTRO').toUpperCase();
+        }
+        var orden = ['TRUJILLO','CEDI TRUJILLO','PUCUSANA','ZARATE','MEGA DUEÑAS','MEGA HUACHIPA','MEGA VES','VEND ROEDORES','VEND FUMIGACION','IQUITOS','AREQUIPA','CUSCO'];
+        var delMes = sorted.filter(function(r) { return (r.fechaInicio || '').indexOf(targetMonth) === 0; });
+        var porSede = {};
+        delMes.forEach(function(r) { var s = detectSede(r); if (!porSede[s]) porSede[s] = r; });
+        var sedes = Object.keys(porSede).sort(function(a, b) {
+            var ia = orden.indexOf(a), ib = orden.indexOf(b);
+            return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
+        });
+        var lines = sedes.map(function(s) { return s + ' ' + porSede[s].id; });
+        var textoFinal = lines.join('\\n');
+        $('#nicoleIdsBox').remove();
+        var $box = $('<div id="nicoleIdsBox" style="position:fixed;top:20px;left:50%;transform:translateX(-50%);width:360px;background:#1e293b;color:#f8fafc;border:2px solid #10b981;border-radius:12px;padding:14px;z-index:9999999;box-shadow:0 12px 32px rgba(0,0,0,0.5);font-family:system-ui,sans-serif"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><strong style="color:#10b981;font-size:14px">📋 IDs de Planes (' + targetMonth + ' · ' + lines.length + ' sedes)</strong><button id="nicoleIdsClose" style="background:none;border:none;color:#94a3b8;cursor:pointer;font-size:16px">✕</button></div><textarea id="nicoleIdsText" readonly style="width:100%;height:230px;background:#0f172a;color:#e2e8f0;border:1px solid #334155;border-radius:8px;padding:8px;font-family:monospace;font-size:13px;resize:none"></textarea><button id="nicoleIdsCopy" style="margin-top:8px;width:100%;background:#10b981;color:#052e16;font-weight:700;border:none;border-radius:8px;padding:8px;cursor:pointer;font-size:13px">📋 Copiar lista</button></div>');
+        $('body').append($box);
+        $('#nicoleIdsText').val(textoFinal);
+        $('#nicoleIdsClose').on('click', function() { $('#nicoleIdsBox').remove(); });
+        $('#nicoleIdsCopy').on('click', function() {
+            var ta = document.getElementById('nicoleIdsText');
+            ta.select();
+            document.execCommand('copy');
+            $(this).text('✅ ¡Copiado!');
+            setTimeout(function() { $('#nicoleIdsCopy').text('📋 Copiar lista'); }, 1500);
+        });
+    });
+    $panel.append($extractBtn);
     $('body').append($panel);
     $('#nicoleClosePanel').on('click', function() { $('#nicoleSuperPanel').remove(); });
 })();`;

@@ -2245,6 +2245,134 @@ def seed_default_finance(conn):
         conn.execute("UPDATE lindley_plans SET is_active_month = 1, custom_end_day = 10 WHERE name IN ('AREQUIPA', 'CUSCO')")
         conn.execute("INSERT OR REPLACE INTO config (key, value) VALUES ('activate_aqp_cuz_dec_v1', '1')")
 
+    # Sync real Arca Continental plans for AREQUIPA (121742) and CUSCO (121348)
+    if not conn.execute("SELECT value FROM config WHERE key='sync_aqp_cuz_real_plans_v1'").fetchone():
+        conn.execute("""
+            UPDATE lindley_plans
+            SET is_active_month = 1,
+                custom_end_day = 10,
+                contact_name = 'CARLO LIRA',
+                contact_email = 'CLiraT@lindley.pe',
+                activity_text = 'GESTION Y CONTROL AMBIENTAL/CONTROL DE PLAGAS',
+                use_chemicals = 1,
+                chemical_ids = '1799,2012,1621,1623',
+                use_machinery = 1,
+                machinery_ids = '12016,16308,20922',
+                matrix_type = 'AREQUIPA_PLANTA',
+                emerg_sede = 'AREQUIPA'
+            WHERE name = 'AREQUIPA'
+        """)
+        conn.execute("""
+            UPDATE lindley_plans
+            SET is_active_month = 1,
+                custom_end_day = 10,
+                contact_name = 'GIANINNA ARAUJO',
+                contact_email = 'garaujo@lindley.pe',
+                activity_text = 'GESTION Y CONTROL AMBIENTAL/CONTROL DE PLAGAS',
+                use_chemicals = 1,
+                chemical_ids = '1799,2012,1621,1623',
+                use_machinery = 0,
+                machinery_ids = '',
+                matrix_type = 'CUSCO_PLANTA',
+                emerg_sede = 'CUSCO'
+            WHERE name = 'CUSCO'
+        """)
+
+        # Technicians for AREQUIPA (David Alvarez & Rosa Casas: Altura=SI, Quimicos=SI) and CUSCO (David, Bryan, Rosa: Altura=NO, Quimicos=SI)
+        conn.execute("DELETE FROM lindley_technicians WHERE tech_group IN ('AREQUIPA', 'CUSCO')")
+        aqp_cuz_techs = [
+            ('AREQUIPA', 'David Alvarez', '45807040', 'ALVAREZ QUISPE DAVID', 1, 'SI', 'NO', 'NO', 'SI', 'NO', 'NO', 'Arequipa (Altura + Quimicos)', 22),
+            ('AREQUIPA', 'Rosa Casas', '76447943', 'CASAS LIPE ROSA STEFANY', 1, 'SI', 'NO', 'NO', 'SI', 'NO', 'NO', 'Arequipa (Altura + Quimicos)', 23),
+            ('CUSCO', 'David Alvarez', '45807040', 'ALVAREZ QUISPE DAVID', 1, 'NO', 'NO', 'NO', 'SI', 'NO', 'NO', 'Cusco', 24),
+            ('CUSCO', 'Bryan Anacleto Zarate Tinco', '70116357', 'ZARATE TINCO BRYAN ANACLETO', 1, 'NO', 'NO', 'NO', 'SI', 'NO', 'NO', 'Cusco', 25),
+            ('CUSCO', 'Rosa Casas', '76447943', 'CASAS LIPE ROSA STEFANY', 1, 'NO', 'NO', 'NO', 'SI', 'NO', 'NO', 'Cusco', 26),
+        ]
+        for t in aqp_cuz_techs:
+            conn.execute("""
+                INSERT INTO lindley_technicians (
+                    tech_group, short_name, dni, web_full_name, is_active,
+                    altura, confinado, calor, quimicos, obra_civil, electrico_loto, notes, sort_order
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, t)
+
+        # Matrices for AREQUIPA_PLANTA and CUSCO_PLANTA
+        conn.execute("DELETE FROM lindley_matrix_rows WHERE matrix_type IN ('AREQUIPA_PLANTA', 'CUSCO_PLANTA')")
+        aqp_cuz_matrices = [
+            # AREQUIPA_PLANTA - DPR (24)
+            ('AREQUIPA_PLANTA', 'DPR', 'TODAS', 'Inspeccion de Ambientes', 'Exposicion al ruido', 'Capacitacion de uso correcto de protectores auditivos (tapones y orejeras)', 101),
+            ('AREQUIPA_PLANTA', 'DPR', 'TODAS', 'Inspeccion de Ambientes', 'Caidas en superficies desniveladas', 'Transitar por areas seguras, respetar las señalizaciones (Uso de casco y Zapatos antideslizantes)', 102),
+            ('AREQUIPA_PLANTA', 'DPR', 'TODAS', 'Inspeccion de Ambientes', 'Exposicion a Montacargas', 'Barandas de proteccion peatonal, Espejos Convexo Panoramicos, Transitar por zonas seguras, Respetar Señalizaciones, Uso de chaleco reflectivo.', 103),
+            ('AREQUIPA_PLANTA', 'DPR', 'TODAS', 'Control de Roedores', 'Exposicion a Rodenticida', 'Insumo envuelto en perafina, Capacitacion y entrenamiento en el puesto de trabajo, uso en cantidades minimas de concentracion de 0.01 gr/cebadero, lavado continuo de manos( uso de guantes de nitrilo)', 104),
+            ('AREQUIPA_PLANTA', 'DPR', 'TODAS', 'Control de Roedores', 'Caida de cajas', 'Transitar por Zonas Seguras, Reportar condicion insegura al dueño del area, Capacitacion de uso correcto de epps. (casco y zapatos punta de acero)', 105),
+            ('AREQUIPA_PLANTA', 'DPR', 'TODAS', 'Control de Roedores', 'Golpes por herramientas manuales', 'Capacitacion y entrenamiento de puesto de trabajo, Check list de herramientas, Inspeccion pre uso de epps (Guantes de seguridad)', 106),
+            ('AREQUIPA_PLANTA', 'DPR', 'TODAS', 'Control de Roedores', 'Caidas tropiezos', 'Delimitacion del area de trabajo, Uso correcto de epps, casco, zapatos de seguridad.', 107),
+            ('AREQUIPA_PLANTA', 'DPR', 'TODAS', 'Control de Aves', 'Exposicion a riesgo biologico', 'Capacitacion y entrenamiento en el puesto de trabajo, lavado continuo de manos, inspeccion y uso correcto de epps,  guantes de nitrilo.', 108),
+            ('AREQUIPA_PLANTA', 'DPR', 'TODAS', 'Control de Aves', 'Golpes por Ahuyentador', 'Capacitacion y entrenamiento de puesto de trabajo, Check list de herramientas, Inspeccion pre uso de epps, Guantes de seguridad. Licencia y entrenamiento.', 109),
+            ('AREQUIPA_PLANTA', 'DPR', 'TODAS', 'Control de Aves', 'Exposicion al ruido', 'Capacitacion de uso correcto de protectores auditivos (tapones y orejeras)', 110),
+            ('AREQUIPA_PLANTA', 'DPR', 'TODAS', 'Control de Aves', 'Proyeccion de particulas', 'Capacitacion y entrenamiento de puesto de trabajo. Inspeccion de uso de epps, Uso de lentes de seguridad', 111),
+            ('AREQUIPA_PLANTA', 'DPR', 'TODAS', 'Cambio de Placas adhesivas', 'Golpes por herramientas manuales', 'Capacitacion y entrenamiento de puesto de trabajo, Check list de herramientas, Inspeccion pre uso de epps, Guantes de seguridad.', 112),
+            ('AREQUIPA_PLANTA', 'DPR', 'TODAS', 'Cambio de Placas adhesivas', 'Transito de personas', 'Delimitacion del area de trabajo, Uso de conos se seguridad.', 113),
+            ('AREQUIPA_PLANTA', 'DPR', 'TODAS', 'Cambio de Placas adhesivas', 'Exposicion al ruido', 'Capacitacion de uso correcto de protectores auditivos (tapones y orejeras)', 114),
+            ('AREQUIPA_PLANTA', 'DPR', 'TODAS', 'Cambio de Placas entomologicas de trampas de luz', 'Exposicion a trampa de luz', 'Desenchufar equipo, Inspeccion y Supervision constante, Capacitacion y entrenamiento de puesto de trabajo. Uso de zapatos dielectricos.', 115),
+            ('AREQUIPA_PLANTA', 'DPR', 'TODAS', 'Cambio de Placas entomologicas de trampas de luz', 'Caidas de Altura', 'Inspeccion de canastilla de montacargas. uso de tacos de seguridad.  Coordinacion previa con area de trabajo. Cierre de puertas, Capacitacion y entrenamiento de trabajo en Altura, Plan de rescate, Procedimiento de trabajo en Altura, Plan de rescate, Inspeccion de equipos especificos, Delimitacion del area de trabajo, Arnes, linea retractil, barbiquejo.', 116),
+            ('AREQUIPA_PLANTA', 'DPR', 'TODAS', 'Cambio de Placas entomologicas de trampas de luz', 'Caidas a desnivel menor a 1.8 mts', 'Inspeccion de escalera, Capacitacion y entrenamiento de puesto de trabajo, Capacitacion de uso de tres puntos de apoyo, personal de apoyo para estabilizar escalera, Delimitacion del area de trabajo, ( Casco, zapatos de seguridad)', 117),
+            ('AREQUIPA_PLANTA', 'DPR', 'TODAS', 'Cambio de Placas entomologicas de trampas de luz', 'Golpes por herramientas manuales', 'Capacitacion y entrenamiento de puesto de trabajo, Check list de herramientas, Inspeccion pre uso de epps, Guantes de seguridad.', 118),
+            ('AREQUIPA_PLANTA', 'DPR', 'TODAS', 'Desinsectacion y desinfeccion de Ambientes', 'Exposicion de Insecticida', 'Capacitacion de Matpel, Plan de Contingencia, Capacitacion y entrenamiento de puesto de trabajo, concentracion de insecticida es de 0.03gr /m2 supervision constante, Trabajo en horario no laboral, Coordinacion previa con dueños de area. Traje tyvek, respirador media cara con filtro contra gases, guantes de nitrilo.', 119),
+            ('AREQUIPA_PLANTA', 'DPR', 'TODAS', 'Desinsectacion y desinfeccion de Ambientes', 'Exposicion de desinfectante', 'Capacitacion de Matpel, Plan de Contingencia,Capacitacion y entrenamiento de puesto de trabajo, Concentracion de desinfectante es de 0.001 gr / m3, supervision constante, Trabajo en horario lo labora, coordinacion previa con los dueños del area. Traje tyvek, respirador media cara con filtro contra gases, guantes de nitrilo.', 120),
+            ('AREQUIPA_PLANTA', 'DPR', 'TODAS', 'Desinsectacion y desinfeccion de Ambientes', 'Golpes por equipos', 'Capacitacion y entrenamiento de puesto de trabajo, Check list de equipos, Inspeccion pre uso de epps, Guantes de seguridad.', 121),
+            ('AREQUIPA_PLANTA', 'DPR', 'TODAS', 'Desinsectacion y desinfeccion de Ambientes', 'Exposicion al ruido', 'Capacitacion de uso correcto de protectores auditivos (tapones y orejeras)', 122),
+            ('AREQUIPA_PLANTA', 'DPR', 'TODAS', 'Desinsectacion y desinfeccion de Ambientes', 'Caidas en superficies resbaladizas y desniveladas', 'Transitar por areas seguras, respetar las señalizaciones, Uso de casco y Zapatos antideslizantes.', 123),
+            ('AREQUIPA_PLANTA', 'DPR', 'TODAS', 'Desinsectacion y desinfeccion de Ambientes', 'Tránsito de personas', 'Trabajo en horario no laboral, Coordinación previa con dueños del area, Delimitación de las Areas con letreros informativos de Servicio y hora de Ingreso.', 124),
+            # AREQUIPA_PLANTA - PNE (2)
+            ('AREQUIPA_PLANTA', 'PNE', 'AREQUIPA', 'ROSA STEFANY CASAS LIPE', '990589194', 'Paralizar el trabajo, Delimitar el area de trabajo, Reportar al dueño de area y area de Seguridad, topico, Estabilizar al paciente, trasladarlo al centro de salud mas cercano, realizar investigacion de accidentes.', 125),
+            ('AREQUIPA_PLANTA', 'PNE', 'AREQUIPA', 'ROSA STEFANY CASAS LIPE', '990589194', 'Paralizar el trabajo, Delimitar el area de trabajo, Reportar al dueño de area y area de Seguridad, topico, Descender a la víctima lentamente (Descenso asistido) por operador de Montacargas o, Solicitar Equipo elevador (Manlift) para descender a la víctima, despojarlo de equipo anticaídas, Estabilizar al paciente, trasladarlo al centro de salud mas cercano, realizar investigacion de accidentes.', 126),
+            # AREQUIPA_PLANTA - DIA (4)
+            ('AREQUIPA_PLANTA', 'DIA', 'TODAS', 'Desinsectacion y desinfeccion de ambientes', 'Derrame de insumos', 'Traslado en contenedor hermetico', 127),
+            ('AREQUIPA_PLANTA', 'DIA', 'TODAS', 'Desinsectacion y desinfeccion de ambientes', 'Envaces de quimicos vacios', 'Descarte con entidad autorizada para descarte de envaces con quimicos', 128),
+            ('AREQUIPA_PLANTA', 'DIA', 'TODAS', 'Control de roedores', 'Rodenticida', 'Acopio en oficina propia para descarte en entidad autorizada', 129),
+            ('AREQUIPA_PLANTA', 'DIA', 'TODAS', 'Cambio de placas entomologicas', 'Carton, plastico', 'Descarte en contenedores clasificados de oficina propia.', 130),
+            # AREQUIPA_PLANTA - DCI (1)
+            ('AREQUIPA_PLANTA', 'DCI', 'TODAS', 'Control de roedores, aves, cambio de placas entomologicas', 'Falta de orden y limpieza', 'Orden y limpieza del area de trabajo antes, durante y despues de realizar la actividad', 131),
+
+            # CUSCO_PLANTA - DPR (19)
+            ('CUSCO_PLANTA', 'DPR', 'TODAS', 'Inspeccion de Ambientes', 'Exposicion al ruido', 'Capacitacion de uso correcto de protectores auditivos (tapones y orejeras)', 201),
+            ('CUSCO_PLANTA', 'DPR', 'TODAS', 'Inspeccion de Ambientes', 'Caidas en superficies desniveladas', 'Transitar por areas seguras, respetar las señalizaciones (Uso de casco y Zapatos antideslizantes)', 202),
+            ('CUSCO_PLANTA', 'DPR', 'TODAS', 'Inspeccion de Ambientes', 'Exposicion a Montacargas', 'Barandas de proteccion peatonal, Espejos Convexo Panoramicos, Transitar por zonas seguras, Respetar Señalizaciones, Uso de chaleco reflectivo.', 203),
+            ('CUSCO_PLANTA', 'DPR', 'TODAS', 'Control de Roedores', 'Exposicion a Rodenticida', 'Insumo envuelto en perafina, Capacitacion y entrenamiento en el puesto de trabajo, uso en cantidades minimas de concentracion de 0.01 gr/cebadero, lavado continuo de manos( uso de guantes de nitrilo)', 204),
+            ('CUSCO_PLANTA', 'DPR', 'TODAS', 'Control de Roedores', 'Caida de cajas', 'Transitar por Zonas Seguras, Reportar condicion insegura al dueño del area, Capacitacion de uso correcto de epps. (casco y zapatos punta de acero)', 205),
+            ('CUSCO_PLANTA', 'DPR', 'TODAS', 'Control de Roedores', 'Golpes por herramientas manuales', 'Capacitacion y entrenamiento de puesto de trabajo, Check list de herramientas, Inspeccion pre uso de epps (Guantes de seguridad)', 206),
+            ('CUSCO_PLANTA', 'DPR', 'TODAS', 'Control de Roedores', 'Caidas tropiezos', 'Delimitacion del area de trabajo, Uso correcto de epps, casco, zapatos de seguridad.', 207),
+            ('CUSCO_PLANTA', 'DPR', 'TODAS', 'Control de Aves', 'Exposicion a riesgo biologico', 'Capacitacion y entrenamiento en el puesto de trabajo, lavado continuo de manos, inspeccion y uso correcto de epps,  guantes de nitrilo.', 208),
+            ('CUSCO_PLANTA', 'DPR', 'TODAS', 'Control de Aves', 'Exposicion al ruido', 'Capacitacion de uso correcto de protectores auditivos (tapones y orejeras)', 209),
+            ('CUSCO_PLANTA', 'DPR', 'TODAS', 'Control de Aves', 'Proyeccion de particulas', 'Capacitacion y entrenamiento de puesto de trabajo. Inspeccion de uso de epps, Uso de lentes de seguridad', 210),
+            ('CUSCO_PLANTA', 'DPR', 'TODAS', 'Cambio de Placas entomologicas de trampas de luz', 'Exposicion a trampa de luz', 'Desenchufar equipo, Inspeccion y Supervision constante, Capacitacion y entrenamiento de puesto de trabajo. Uso de zapatos dielectricos.', 211),
+            ('CUSCO_PLANTA', 'DPR', 'TODAS', 'Cambio de Placas entomologicas de trampas de luz', 'Caidas a desnivel menor a 1.8 mts', 'Inspeccion de escalera, Capacitacion y entrenamiento de puesto de trabajo, Capacitacion de uso de tres puntos de apoyo, personal de apoyo para estabilizar escalera, Delimitacion del area de trabajo, ( Casco, zapatos de seguridad)', 212),
+            ('CUSCO_PLANTA', 'DPR', 'TODAS', 'Cambio de Placas entomologicas de trampas de luz', 'Golpes por herramientas manuales', 'Capacitacion y entrenamiento de puesto de trabajo, Check list de herramientas, Inspeccion pre uso de epps, Guantes de seguridad.', 213),
+            ('CUSCO_PLANTA', 'DPR', 'TODAS', 'Desinsectacion y desinfeccion de Ambientes', 'Exposicion de Insecticida', 'Capacitacion de Matpel, Plan de Contingencia, Capacitacion y entrenamiento de puesto de trabajo, concentracion de insecticida es de 0.03gr /m2 supervision constante, Trabajo en horario no laboral, Coordinacion previa con dueños de area. Traje tyvek, respirador media cara con filtro contra gases, guantes de nitrilo.', 214),
+            ('CUSCO_PLANTA', 'DPR', 'TODAS', 'Desinsectacion y desinfeccion de Ambientes', 'Exposicion de desinfectante', 'Capacitacion de Matpel, Plan de Contingencia,Capacitacion y entrenamiento de puesto de trabajo, Concentracion de desinfectante es de 0.001 gr / m3, supervision constante, Trabajo en horario lo labora, coordinacion previa con los dueños del area. Traje tyvek, respirador media cara con filtro contra gases, guantes de nitrilo.', 215),
+            ('CUSCO_PLANTA', 'DPR', 'TODAS', 'Desinsectacion y desinfeccion de Ambientes', 'Golpes por equipos', 'Capacitacion y entrenamiento de puesto de trabajo, Check list de equipos, Inspeccion pre uso de epps, Guantes de seguridad.', 216),
+            ('CUSCO_PLANTA', 'DPR', 'TODAS', 'Desinsectacion y desinfeccion de Ambientes', 'Exposicion al ruido', 'Capacitacion de uso correcto de protectores auditivos (tapones y orejeras)', 217),
+            ('CUSCO_PLANTA', 'DPR', 'TODAS', 'Desinsectacion y desinfeccion de Ambientes', 'Caidas en superficies resbaladizas y desniveladas', 'Transitar por areas seguras, respetar las señalizaciones, Uso de casco y Zapatos antideslizantes.', 218),
+            ('CUSCO_PLANTA', 'DPR', 'TODAS', 'Desinsectacion y desinfeccion de Ambientes', 'Tránsito de personas', 'Trabajo en horario no laboral, Coordinación previa con dueños del area, Delimitación de las Areas con letreros informativos de Servicio y hora de Ingreso.', 219),
+            # CUSCO_PLANTA - PNE (1)
+            ('CUSCO_PLANTA', 'PNE', 'CUSCO', 'ROSA STEFANY CASAS LIPE', '990589194', 'Paralizar el trabajo, Delimitar el area de trabajo, Reportar al dueño de area y area de Seguridad, topico, Estabilizar al paciente, trasladarlo al centro de salud mas cercano, realizar investigacion de accidentes.', 220),
+            # CUSCO_PLANTA - DIA (4)
+            ('CUSCO_PLANTA', 'DIA', 'TODAS', 'Desinsectacion y desinfeccion de ambientes', 'Derrame de insumos', 'Traslado en contenedor hermetico', 221),
+            ('CUSCO_PLANTA', 'DIA', 'TODAS', 'Desinsectacion y desinfeccion de ambientes', 'Envaces de quimicos vacios', 'Descarte con entidad autorizada para descarte de envaces con quimicos', 222),
+            ('CUSCO_PLANTA', 'DIA', 'TODAS', 'Control de roedores', 'Rodenticida', 'Acopio en oficina propia para descarte en entidad autorizada', 223),
+            ('CUSCO_PLANTA', 'DIA', 'TODAS', 'Cambio de placas entomologicas', 'Carton, plastico', 'Descarte en contenedores clasificados de oficina propia.', 224),
+            # CUSCO_PLANTA - DCI (1)
+            ('CUSCO_PLANTA', 'DCI', 'TODAS', 'Control de roedores, aves, cambio de placas entomologicas', 'Falta de orden y limpieza', 'Orden y limpieza del area de trabajo antes, durante y despues de realizar la actividad', 225),
+        ]
+        for m in aqp_cuz_matrices:
+            conn.execute("""
+                INSERT INTO lindley_matrix_rows (
+                    matrix_type, section_type, sede_filter, col1, col2, col3, sort_order
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, m)
+
+        conn.execute("INSERT OR REPLACE INTO config (key, value) VALUES ('sync_aqp_cuz_real_plans_v1', '1')")
+
     conn.commit()
 
 

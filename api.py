@@ -3492,7 +3492,9 @@ LINDLEY_CHEMICALS_CATALOG = [
 LINDLEY_MACHINERY_CATALOG = [
     {'id': '11707', 'name': 'MOCHILA ASPERSORA', 'expiry': '2026-09-05', 'status': 'ACTIVO'},
     {'id': '11708', 'name': 'TERMONEBULIZADOR', 'expiry': '2025-04-04', 'status': 'ACTIVO'},
-    {'id': '12016', 'name': 'ESCALERA TIJERAL', 'expiry': '2026-11-05', 'status': 'OPCIONAL'},
+    {'id': '12016', 'name': 'ESCALERA TIJERAL', 'expiry': '2026-12-08', 'status': 'ACTIVO'},
+    {'id': '16308', 'name': 'ARNES AREQUIPA', 'expiry': '2026-12-08', 'status': 'ACTIVO'},
+    {'id': '20922', 'name': 'AQP RETRACTIL 01984691 0150', 'expiry': '2026-12-08', 'status': 'ACTIVO'},
 ]
 
 

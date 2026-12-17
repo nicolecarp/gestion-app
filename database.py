@@ -2466,6 +2466,22 @@ def seed_default_finance(conn):
         conn.execute("UPDATE lindley_plans SET oc_override = '4501214040' WHERE name = 'AREQUIPA'")
         conn.execute("INSERT OR REPLACE INTO config (key, value) VALUES ('set_aqp_oc_override_dec_v1', '1')")
 
+    # Update TRUJILLO contact to Vitalia Chavesta
+    if not conn.execute("SELECT value FROM config WHERE key='update_trujillo_contact_vitalia_v1'").fetchone():
+        conn.execute("""
+            UPDATE lindley_plans
+            SET contact_name = 'Vitalia Chavesta',
+                contact_email = 'vchavesta@lindley.pe'
+            WHERE name = 'TRUJILLO'
+        """)
+        conn.execute("""
+            UPDATE lindley_contacts
+            SET contact_name = 'Vitalia Chavesta',
+                email = 'vchavesta@lindley.pe'
+            WHERE plant = 'TRUJILLO'
+        """)
+        conn.execute("INSERT OR REPLACE INTO config (key, value) VALUES ('update_trujillo_contact_vitalia_v1', '1')")
+
     conn.commit()
 
 

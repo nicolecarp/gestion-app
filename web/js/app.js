@@ -132,6 +132,8 @@ function openModal(title, bodyHtml) {
 
 function closeModal() {
     document.getElementById('modalOverlay').classList.remove('open');
+    const m = document.getElementById('modal');
+    if (m) m.style.maxWidth = '';
 }
 
 // ===== WAIT FOR EEL =====
@@ -264,6 +266,9 @@ async function navigate(view) {
     }
     if (typeof cleanupVoiceStreams === 'function' && (view !== 'personal' || state.personalTab !== 'voice')) {
         cleanupVoiceStreams();
+    }
+    if (typeof cleanupPianoResources === 'function' && (view !== 'personal' || state.personalTab !== 'piano')) {
+        cleanupPianoResources();
     }
     const isSameView = (state.view === view);
     const el = document.getElementById('view-' + view);
@@ -7590,6 +7595,7 @@ async function renderPersonal(el) {
         { id: 'injections', label: '💉 Inyecciones (TRH)' },
         { id: 'measurements', label: '📏 Medidas Corporales' },
         { id: 'voice', label: '🎙️ Entrenamiento de Voz' },
+        { id: 'piano', label: '🎹 Piano' },
     ];
 
     let actionBtn = '';
@@ -7609,6 +7615,9 @@ async function renderPersonal(el) {
     } else if (tab === 'voice') {
         actionBtn = '<button class="btn btn-secondary" onclick="openVoiceGuideModal()">📚 Guía Vocal</button>';
         subtitle = 'Laboratorio acústico, feminización vocal, tono en vivo y salud laríngea (Pitchee)';
+    } else if (tab === 'piano') {
+        actionBtn = '<button class="btn btn-secondary" onclick="switchPianoSubTab(\'chords\')">🎹 Diccionario Acordes</button><button class="btn btn-primary" onclick="openPianoSongModal()">+ Nueva Canción</button>';
+        subtitle = 'Cancionero estilo CifraClub, diccionario de acordes, posición de dedos y teclado interactivo';
     }
 
     let html = `<div class="page-header">
@@ -7650,12 +7659,17 @@ async function renderPersonal(el) {
         }
     } else if (tab === 'voice') {
         await renderPersonalVoice(content);
+    } else if (tab === 'piano') {
+        await renderPersonalPiano(content);
     }
 }
 
 function switchPersonalTab(tab) {
     if (typeof cleanupVoiceStreams === 'function' && state.personalTab === 'voice' && tab !== 'voice') {
         cleanupVoiceStreams();
+    }
+    if (typeof cleanupPianoResources === 'function' && state.personalTab === 'piano' && tab !== 'piano') {
+        cleanupPianoResources();
     }
     state.personalTab = tab;
     if (tab === 'injections' || tab === 'measurements') {

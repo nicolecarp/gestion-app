@@ -1,0 +1,2239 @@
+// ===================== PIANO STUDIO & CANCIONERO (ESTILO CIFRACLUB) =====================
+// Herramienta práctica de referencia: acordes, posicionamiento de dedos (MI/MD),
+// teclado interactivo con síntesis Web Audio, parser CifraClub, transposición y traductor Do-Re-Mi.
+
+const PIANO_NOTES = [
+    { pc: 0,  en: 'C',  es: 'Do',   enFlat: 'C',  esFlat: 'Do',   black: false },
+    { pc: 1,  en: 'C#', es: 'Do#',  enFlat: 'Db', esFlat: 'Reb',  black: true  },
+    { pc: 2,  en: 'D',  es: 'Re',   enFlat: 'D',  esFlat: 'Re',   black: false },
+    { pc: 3,  en: 'D#', es: 'Re#',  enFlat: 'Eb', esFlat: 'Mib',  black: true  },
+    { pc: 4,  en: 'E',  es: 'Mi',   enFlat: 'E',  esFlat: 'Mi',   black: false },
+    { pc: 5,  en: 'F',  es: 'Fa',   enFlat: 'F',  esFlat: 'Fa',   black: false },
+    { pc: 6,  en: 'F#', es: 'Fa#',  enFlat: 'Gb', esFlat: 'Solb', black: true  },
+    { pc: 7,  en: 'G',  es: 'Sol',  enFlat: 'G',  esFlat: 'Sol',  black: false },
+    { pc: 8,  en: 'G#', es: 'Sol#', enFlat: 'Ab', esFlat: 'Lab',  black: true  },
+    { pc: 9,  en: 'A',  es: 'La',   enFlat: 'A',  esFlat: 'La',   black: false },
+    { pc: 10, en: 'A#', es: 'La#',  enFlat: 'Bb', esFlat: 'Sib',  black: true  },
+    { pc: 11, en: 'B',  es: 'Si',   enFlat: 'B',  esFlat: 'Si',   black: false },
+];
+
+const PIANO_CHORD_TYPES = [
+    { id: '',      label: 'Mayor',            shortEs: '',      shortEn: '',      intervals: [0, 4, 7],      desc: 'Sonido alegre, abierto y estable (3 teclas).' },
+    { id: 'm',     label: 'Menor',            shortEs: 'm',     shortEn: 'm',     intervals: [0, 3, 7],      desc: 'Sonido emotivo, melancólico o íntimo (3 teclas).' },
+    { id: '7',     label: 'Séptima (7)',      shortEs: '7',     shortEn: '7',     intervals: [0, 4, 7, 10],  desc: 'Crea tensión que pide resolver al siguiente acorde.' },
+    { id: 'maj7',  label: 'Séptima Mayor',    shortEs: 'maj7',  shortEn: 'maj7',  intervals: [0, 4, 7, 11],  desc: 'Sonido soñador, anime / lo-fi / jazz suave.' },
+    { id: 'm7',    label: 'Menor 7 (m7)',     shortEs: 'm7',    shortEn: 'm7',    intervals: [0, 3, 7, 10],  desc: 'Menor más suave y cálido, muy común en J-Pop y R&B.' },
+    { id: 'sus2',  label: 'Suspendido 2',     shortEs: 'sus2',  shortEn: 'sus2',  intervals: [0, 2, 7],      desc: 'Abierto y cristalino, reemplaza la 3ª por la 2ª nota.' },
+    { id: 'sus4',  label: 'Suspendido 4',     shortEs: 'sus4',  shortEn: 'sus4',  intervals: [0, 5, 7],      desc: 'Suspenso luminoso antes de caer al acorde mayor.' },
+    { id: 'add9',  label: 'Add9',             shortEs: 'add9',  shortEn: 'add9',  intervals: [0, 4, 7, 14],  desc: 'Acorde mayor con una nota aguda extra muy expresiva.' },
+    { id: '6',     label: 'Sexta (6)',        shortEs: '6',     shortEn: '6',     intervals: [0, 4, 7, 9],   desc: 'Cálido y nostálgico.' },
+    { id: 'm6',    label: 'Menor 6 (m6)',     shortEs: 'm6',    shortEn: 'm6',    intervals: [0, 3, 7, 9],   desc: 'Misterioso y cinematográfico.' },
+    { id: 'dim',   label: 'Disminuido (dim)', shortEs: 'dim',   shortEn: 'dim',   intervals: [0, 3, 6],      desc: 'Tenso, dramático, sirve de puente entre dos acordes.' },
+    { id: 'm7b5',  label: 'Semidisminuido',   shortEs: 'm7b5',  shortEn: 'm7b5',  intervals: [0, 3, 6, 10],  desc: 'Acorde puente muy usado en bandas sonoras japonesas.' },
+    { id: 'aug',   label: 'Aumentado (aug)',  shortEs: 'aug',   shortEn: 'aug',   intervals: [0, 4, 8],      desc: 'Flotante e inquieto.' },
+    { id: '5',     label: 'Quinta (5)',       shortEs: '5',     shortEn: '5',     intervals: [0, 7],         desc: 'Solo 2 notas (raíz + quinta), potente y súper fácil.' },
+];
+
+const PIANO_FINGER_NAMES = {
+    1: 'Pulgar',
+    2: 'Índice',
+    3: 'Medio',
+    4: 'Anular',
+    5: 'Meñique'
+};
+
+// Computer keyboard mapping (2 octaves starting at C4 = MIDI 60)
+const PIANO_KB_SHORTCUTS = {
+    'a': 60, 'w': 61, 's': 62, 'e': 63, 'd': 64, 'f': 65,
+    't': 66, 'g': 67, 'y': 68, 'h': 69, 'u': 70, 'j': 71,
+    'k': 72, 'o': 73, 'l': 74, 'p': 75, ';': 76, 'ñ': 76
+};
+
+const pianoState = {
+    subTab: 'songbook', // 'songbook' | 'chords' | 'guide'
+    notation: localStorage.getItem('nicole_piano_notation') || 'dual', // 'dual' | 'es' | 'en'
+    handMode: localStorage.getItem('nicole_piano_hand') || 'both', // 'left' | 'right' | 'both'
+    diagramHand: localStorage.getItem('nicole_piano_diag_hand') || 'left', // 'left' | 'right'
+    easyLeftMode: localStorage.getItem('nicole_piano_easy_left') === '1',
+    sustain: true,
+    // Chord Explorer state
+    rootPc: 9,          // Default: La / A (matches In The Pool!)
+    chordType: '',      // Mayor
+    inversion: 0,       // 0 = Fundamental, 1 = 1ª inv, 2 = 2ª inv, 3 = 3ª inv
+    slashBassPc: null,  // Optional bass note PC (e.g. D/F#)
+    identifyMode: false,
+    identifyMidis: [],
+    activeFlashMidis: new Set(),
+    // Songbook state
+    songs: [],
+    progressions: [],
+    selectedSongId: null,
+    songFilter: 'all',  // 'all' | 'learning' | 'wishlist' | 'mastered' | 'fav'
+    songSearch: '',
+    liveTranspose: null, // overrides song.transpose_semitones while inspecting
+    inspectorChordStr: 'A',
+    inspectorOpen: true,
+    // Practice tools (Auto-scroll & Metronome)
+    autoScrollActive: false,
+    autoScrollSpeed: 1, // 1, 2, 3
+    autoScrollTimer: null,
+    metroActive: false,
+    metroBpm: 84,
+    metroBeats: 3,
+    metroCurrentBeat: 0,
+    metroTimer: null,
+    // Quick translator
+    translatorInput: 'G# - A - G# - A - G#   |   Acordes: A   F#m   E',
+    kbListenerBound: false,
+};
+
+// ===================== CLEANUP TIMERS ON TAB EXIT =====================
+function cleanupPianoResources() {
+    if (pianoState.autoScrollTimer) {
+        clearInterval(pianoState.autoScrollTimer);
+        pianoState.autoScrollTimer = null;
+    }
+    pianoState.autoScrollActive = false;
+    if (pianoState.metroTimer) {
+        clearInterval(pianoState.metroTimer);
+        pianoState.metroTimer = null;
+    }
+    pianoState.metroActive = false;
+    pianoState.metroCurrentBeat = 0;
+}
+
+// ===================== MUSIC THEORY & PARSER =====================
+function pianoMod12(n) {
+    return ((n % 12) + 12) % 12;
+}
+
+function pianoPcName(pc, mode = null, preferFlat = false) {
+    const m = mode || pianoState.notation || 'dual';
+    const info = PIANO_NOTES[pianoMod12(pc)];
+    const es = preferFlat ? info.esFlat : info.es;
+    const en = preferFlat ? info.enFlat : info.en;
+    if (m === 'es') return es;
+    if (m === 'en') return en;
+    return `${es} (${en})`;
+}
+
+function pianoParseNoteRoot(raw) {
+    if (!raw) return null;
+    const s = raw.trim();
+    const map = [
+        ['solb', 6, true], ['sol#', 8, false], ['sol', 7, false],
+        ['reb', 1, true],  ['re#', 3, false],  ['re', 2, false],
+        ['mib', 3, true],  ['mi#', 5, false],  ['mi', 4, false],
+        ['fab', 4, true],  ['fa#', 6, false],  ['fa', 5, false],
+        ['lab', 8, true],  ['la#', 10, false], ['la', 9, false],
+        ['sib', 10, true], ['si#', 0, false],  ['si', 11, false],
+        ['dob', 11, true], ['do#', 1, false],  ['do', 0, false],
+        ['c#', 1, false],  ['db', 1, true],    ['c', 0, false],
+        ['d#', 3, false],  ['eb', 3, true],    ['d', 2, false],
+        ['fb', 4, true],   ['e#', 5, false],   ['e', 4, false],
+        ['f#', 6, false],  ['gb', 6, true],    ['f', 5, false],
+        ['g#', 8, false],  ['ab', 8, true],    ['g', 7, false],
+        ['a#', 10, false], ['bb', 10, true],   ['a', 9, false],
+        ['cb', 11, true],  ['b#', 0, false],   ['b', 11, false],
+    ];
+    const lower = s.toLowerCase().replace(/♯/g, '#').replace(/♭/g, 'b');
+    for (const [prefix, pc, isFlat] of map) {
+        if (lower.startsWith(prefix)) {
+            // Ensure Spanish words like "Do" don't falsely match English "D" + "o"
+            return { pc, preferFlat: isFlat, consumed: prefix.length };
+        }
+    }
+    return null;
+}
+
+function pianoNormalizeQuality(qRaw) {
+    let q = (qRaw || '').trim();
+    if (!q) return '';
+    const ql = q.toLowerCase().replace(/\s+/g, '');
+    if (ql === 'mayor' || ql === 'maj' || ql === 'major') return '';
+    if (ql === 'm' || ql === 'min' || ql === 'menor' || ql === '-') return 'm';
+    if (ql === '7') return '7';
+    if (ql === 'maj7' || ql === '7m' || ql === '7+' || ql === 'Δ' || ql === 'Δ7' || q === 'M7') return 'maj7';
+    if (ql === 'm7' || ql === 'min7' || ql === '-7' || ql === 'menor7') return 'm7';
+    if (ql === 'sus2' || ql === '2') return 'sus2';
+    if (ql === 'sus4' || ql === 'sus' || ql === '4') return 'sus4';
+    if (ql === 'add9' || ql === '9' || ql === 'add2') return 'add9';
+    if (ql === 'm9' || ql === 'madd9') return 'm7';
+    if (ql === '6' || ql === 'maj6') return '6';
+    if (ql === 'm6' || ql === 'min6') return 'm6';
+    if (ql === 'dim' || ql === '°' || ql === 'o' || ql === 'dim7') return 'dim';
+    if (ql === 'm7b5' || ql === 'ø' || ql === 'm7(b5)') return 'm7b5';
+    if (ql === 'aug' || ql === '+' || ql === '5+' || ql === '(#5)') return 'aug';
+    if (ql === '5') return '5';
+    return null;
+}
+
+function pianoParseChord(token) {
+    if (!token || typeof token !== 'string') return null;
+    const cleaned = token.trim().replace(/^[\(\[\|]+|[\)\]\|,\.;:]+$/g, '');
+    if (!cleaned || cleaned.length > 16) return null;
+
+    // Require standard musical capitalization if 1-letter English or Spanish note
+    // so normal Spanish words like "de", "la", "mi", "si", "sol", "do" inside lyrics aren't misread unless capitalized!
+    const firstChar = cleaned[0];
+    if (firstChar !== firstChar.toUpperCase()) return null;
+
+    const slashParts = cleaned.split('/');
+    if (slashParts.length > 2) return null;
+
+    const mainPart = slashParts[0].trim();
+    const rootRes = pianoParseNoteRoot(mainPart);
+    if (!rootRes) return null;
+
+    const rest = mainPart.slice(rootRes.consumed);
+    const qual = pianoNormalizeQuality(rest);
+    if (qual === null) return null;
+
+    let bassPc = null;
+    let bassFlat = false;
+    if (slashParts.length === 2) {
+        const bPart = slashParts[1].trim();
+        if (!bPart || bPart[0] !== bPart[0].toUpperCase()) return null;
+        const bRes = pianoParseNoteRoot(bPart);
+        if (!bRes || bRes.consumed !== bPart.replace(/♯/g, '#').replace(/♭/g, 'b').length) return null;
+        bassPc = bRes.pc;
+        bassFlat = bRes.preferFlat;
+    }
+
+    const typeObj = PIANO_CHORD_TYPES.find(t => t.id === qual) || PIANO_CHORD_TYPES[0];
+    return {
+        rootPc: rootRes.pc,
+        preferFlat: rootRes.preferFlat,
+        quality: typeObj.id,
+        typeObj,
+        bassPc,
+        bassFlat,
+        raw: cleaned
+    };
+}
+
+function pianoFormatChordSymbol(parsed, semitoneShift = 0, notationMode = null) {
+    if (!parsed) return '';
+    const mode = notationMode || pianoState.notation || 'dual';
+    const rootPc = pianoMod12(parsed.rootPc + semitoneShift);
+    const bassPc = parsed.bassPc !== null ? pianoMod12(parsed.bassPc + semitoneShift) : null;
+    const nInfo = PIANO_NOTES[rootPc];
+    const bInfo = bassPc !== null ? PIANO_NOTES[bassPc] : null;
+
+    const q = parsed.quality;
+    const enSym = (parsed.preferFlat && semitoneShift === 0 ? nInfo.enFlat : nInfo.en) + q +
+                  (bInfo ? '/' + (parsed.bassFlat && semitoneShift === 0 ? bInfo.enFlat : bInfo.en) : '');
+    const esSym = (parsed.preferFlat && semitoneShift === 0 ? nInfo.esFlat : nInfo.es) + q +
+                  (bInfo ? '/' + (parsed.bassFlat && semitoneShift === 0 ? bInfo.esFlat : bInfo.es) : '');
+
+    if (mode === 'en') return enSym;
+    if (mode === 'es') return esSym;
+    return esSym === enSym ? enSym : `${esSym} (${enSym})`;
+}
+
+function pianoFormatChordCompact(parsed, semitoneShift = 0, notationMode = null) {
+    if (!parsed) return '';
+    const mode = notationMode || pianoState.notation || 'dual';
+    if (mode === 'es') return pianoFormatChordSymbol(parsed, semitoneShift, 'es');
+    if (mode === 'en') return pianoFormatChordSymbol(parsed, semitoneShift, 'en');
+    // In dual mode inside dense Cifra lines, keep readable "La/A" or "Fa#m (F#m)"
+    return pianoFormatChordSymbol(parsed, semitoneShift, 'dual');
+}
+
+// Compute MIDI notes for a chord in comfortable central piano register + ergonomic fingering
+function pianoBuildChordVoicing(rootPc, qualityId, inversion = 0, slashBassPc = null) {
+    const typeObj = PIANO_CHORD_TYPES.find(t => t.id === qualityId) || PIANO_CHORD_TYPES[0];
+    const baseIntervals = [...typeObj.intervals];
+    const n = baseIntervals.length;
+    const inv = ((inversion % n) + n) % n;
+
+    // Build right-hand / main chord starting around C4 (MIDI 60) or F3..E4 so it sits dead-center
+    let baseMidi = 60 + pianoMod12(rootPc);
+    if (baseMidi > 67) baseMidi -= 12; // Keep G, G#, A, A#, B rooted at G3..B3 so inversions don't fly too high
+
+    let notes = baseIntervals.map(iv => baseMidi + iv);
+    for (let i = 0; i < inv; i++) {
+        notes[0] += 12;
+        notes.sort((a, b) => a - b);
+    }
+    // Keep chord centered around C4-E5 (MIDI 55..79)
+    while (notes[0] < 53) notes = notes.map(m => m + 12);
+    while (notes[notes.length - 1] > 81) notes = notes.map(m => m - 12);
+
+    // Left-hand chord (1 octave lower, or comfortable C3..E4 register)
+    let lhNotes = notes.map(m => m - 12);
+    while (lhNotes[0] < 48) lhNotes = lhNotes.map(m => m + 12);
+
+    // Bass single note for Easy Mode or Slash Chord (C3..B3 = MIDI 48..59)
+    const targetBassPc = slashBassPc !== null ? pianoMod12(slashBassPc) : pianoMod12(rootPc);
+    let bassMidi = 48 + targetBassPc;
+    if (bassMidi >= lhNotes[0] && bassMidi - 12 >= 48) {
+        bassMidi -= 12;
+    }
+
+    const rhFingers = pianoComputeFingering(notes, 'right');
+    const lhFingers = pianoComputeFingering(lhNotes, 'left');
+
+    return {
+        rootPc: pianoMod12(rootPc),
+        qualityId: typeObj.id,
+        typeObj,
+        inversion: inv,
+        maxInversions: n,
+        slashBassPc,
+        rhMidis: notes,
+        lhMidis: lhNotes,
+        bassMidi,
+        rhFingers, // array matching rhMidis, e.g. [1, 3, 5]
+        lhFingers, // array matching lhMidis, e.g. [5, 3, 1]
+    };
+}
+
+// Ergonomic conservatory-standard piano fingering calculator
+function pianoComputeFingering(midis, hand = 'right') {
+    const count = midis.length;
+    if (count === 0) return [];
+    if (count === 1) return [hand === 'right' ? 1 : 2];
+    if (count === 2) return hand === 'right' ? [1, 5] : [5, 1];
+
+    if (count === 3) {
+        const d1 = midis[1] - midis[0];
+        const d2 = midis[2] - midis[1];
+        if (hand === 'right') {
+            // 1st inversion triad (e.g. d1=3, d2=5 or d1=4, d2=5): gap is between middle and top -> 1-2-5!
+            if (d2 >= 5 && d1 <= 4) return [1, 2, 5];
+            return [1, 3, 5];
+        } else {
+            // Left hand: 2nd inversion triad (d1>=5, d2<=4): gap is between pinky and middle -> 5-2-1!
+            if (d1 >= 5 && d2 <= 4) return [5, 2, 1];
+            return [5, 3, 1];
+        }
+    }
+
+    if (count === 4) {
+        const d1 = midis[1] - midis[0];
+        const d3 = midis[3] - midis[2];
+        if (hand === 'right') {
+            if (d1 <= 2 && d3 <= 4) return [1, 2, 4, 5];
+            return [1, 2, 3, 5];
+        } else {
+            if (d1 <= 3 && (midis[2] - midis[1]) >= 4) return [5, 4, 2, 1];
+            return [5, 3, 2, 1];
+        }
+    }
+
+    return hand === 'right'
+        ? [1, 2, 3, 4, 5].slice(0, count)
+        : [5, 4, 3, 2, 1].slice(0, count);
+}
+
+// Reverse chord identifier ("¿Qué acorde estoy tocando?")
+function pianoIdentifyChordFromMidis(midis) {
+    if (!midis || midis.length < 2) return null;
+    const sorted = [...new Set(midis)].sort((a, b) => a - b);
+    const pcs = [...new Set(sorted.map(m => pianoMod12(m)))];
+    if (pcs.length < 2) return null;
+    const lowestPc = pianoMod12(sorted[0]);
+
+    let bestMatch = null;
+    for (let root = 0; root < 12; root++) {
+        const relSet = new Set(pcs.map(p => pianoMod12(p - root)));
+        for (const ct of PIANO_CHORD_TYPES) {
+            const targetSet = new Set(ct.intervals.map(iv => pianoMod12(iv)));
+            if (targetSet.size === relSet.size && [...targetSet].every(x => relSet.has(x))) {
+                const isRootBass = (root === lowestPc);
+                const candidate = {
+                    rootPc: root,
+                    quality: ct.id,
+                    typeObj: ct,
+                    bassPc: isRootBass ? null : lowestPc,
+                    isInversion: !isRootBass
+                };
+                if (isRootBass) return candidate; // Exact root position match wins immediately
+                if (!bestMatch) bestMatch = candidate;
+            }
+        }
+    }
+    return bestMatch;
+}
+
+// ===================== WARM WEB AUDIO PIANO SYNTH =====================
+function pianoGetAudioCtx() {
+    try {
+        if (typeof unlockAudioOnUserTap === 'function') unlockAudioOnUserTap();
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return null;
+        if (!window.__sharedAudioCtx) {
+            window.__sharedAudioCtx = new AudioCtx();
+        }
+        if (window.__sharedAudioCtx.state === 'suspended') {
+            window.__sharedAudioCtx.resume();
+        }
+        return window.__sharedAudioCtx;
+    } catch (_) {
+        return null;
+    }
+}
+
+function pianoMidiToFreq(midi) {
+    return 440 * Math.pow(2, (midi - 69) / 12);
+}
+
+function pianoPlayNote(midi, delaySec = 0, durationSec = null, velocity = 0.24) {
+    const ctx = pianoGetAudioCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime + Math.max(0, delaySec);
+    const dur = durationSec || (pianoState.sustain ? 2.4 : 1.15);
+    const freq = pianoMidiToFreq(midi);
+
+    const masterGain = ctx.createGain();
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(Math.min(4400, freq * 5.2), now);
+    filter.frequency.exponentialRampToValueAtTime(Math.max(400, freq * 1.6), now + dur);
+
+    // Warm piano voice: triangle body + 2nd harmonic sine + gentle hammer 3rd harmonic
+    const osc1 = ctx.createOscillator();
+    const osc2 = ctx.createOscillator();
+    const osc3 = ctx.createOscillator();
+    const g1 = ctx.createGain();
+    const g2 = ctx.createGain();
+    const g3 = ctx.createGain();
+
+    osc1.type = 'triangle';
+    osc1.frequency.setValueAtTime(freq, now);
+    g1.gain.setValueAtTime(0.62, now);
+
+    osc2.type = 'sine';
+    osc2.frequency.setValueAtTime(freq * 2, now);
+    osc2.detune.setValueAtTime(2.5, now);
+    g2.gain.setValueAtTime(0.24, now);
+    g2.gain.exponentialRampToValueAtTime(0.01, now + dur * 0.65);
+
+    osc3.type = 'sine';
+    osc3.frequency.setValueAtTime(freq * 3, now);
+    g3.gain.setValueAtTime(0.07, now);
+    g3.gain.exponentialRampToValueAtTime(0.001, now + Math.min(0.32, dur * 0.35));
+
+    masterGain.gain.setValueAtTime(0.0001, now);
+    masterGain.gain.linearRampToValueAtTime(velocity, now + 0.010);
+    masterGain.gain.exponentialRampToValueAtTime(velocity * 0.52, now + 0.16);
+    masterGain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+    osc1.connect(g1); g1.connect(filter);
+    osc2.connect(g2); g2.connect(filter);
+    osc3.connect(g3); g3.connect(filter);
+    filter.connect(masterGain);
+    masterGain.connect(ctx.destination);
+
+    osc1.start(now); osc2.start(now); osc3.start(now);
+    const stopAt = now + dur + 0.05;
+    osc1.stop(stopAt); osc2.stop(stopAt); osc3.stop(stopAt);
+
+    // Visual flash on active keyboard if rendered
+    setTimeout(() => {
+        pianoFlashKeyDOM(midi, Math.min(900, dur * 550));
+    }, delaySec * 1000);
+}
+
+function pianoFlashKeyDOM(midi, ms = 550) {
+    const els = document.querySelectorAll(`[data-piano-midi="${midi}"]`);
+    els.forEach(el => {
+        el.classList.add('is-sounding');
+        clearTimeout(el._flashTimer);
+        el._flashTimer = setTimeout(() => el.classList.remove('is-sounding'), ms);
+    });
+}
+
+function pianoPlayMidis(midis, arpeggio = false) {
+    if (!midis || !midis.length) return;
+    const step = arpeggio ? 0.23 : 0.018;
+    const vel = Math.min(0.24, 0.55 / Math.sqrt(midis.length));
+    midis.forEach((m, idx) => {
+        pianoPlayNote(m, idx * step, arpeggio ? 1.5 : null, vel);
+    });
+}
+
+function pianoPlayCurrentExplorerChord(arpeggio = false) {
+    const v = pianoBuildChordVoicing(pianoState.rootPc, pianoState.chordType, pianoState.inversion, pianoState.slashBassPc);
+    let midis = [];
+    if (pianoState.handMode === 'left') {
+        midis = pianoState.easyLeftMode ? [v.bassMidi] : v.lhMidis;
+    } else if (pianoState.handMode === 'right') {
+        midis = v.rhMidis;
+    } else {
+        midis = [v.bassMidi, ...v.rhMidis];
+    }
+    pianoPlayMidis(midis, arpeggio);
+}
+
+// Play a melody phrase written in Do-Re-Mi or C-D-E (e.g. "Sol# - La - Sol# - La - Sol#")
+function pianoPlayPhraseText(phraseStr, transposeSemitones = 0) {
+    if (!phraseStr) return;
+    // Strip parenthetical instructions like "(bajar >1 octava)" or "[01:10]" but detect octave hints!
+    const cleanTokens = phraseStr
+        .replace(/\[\d{1,2}:\d{2}\]/g, ' ')
+        .split(/[\s,–—\-\|→/]+/)
+        .filter(Boolean);
+
+    let octaveShift = 0;
+    const midis = [];
+    for (let i = 0; i < cleanTokens.length; i++) {
+        const raw = cleanTokens[i];
+        const low = raw.toLowerCase();
+        if (low.includes('grave') || low.includes('bajar') || low.includes('abajo')) {
+            octaveShift = -12;
+            continue;
+        }
+        if (low.includes('agudo') && midis.length > 0) {
+            // Apply +12 if the previous note wasn't already bumped
+            if (midis[midis.length - 1] < 72) midis[midis.length - 1] += 12;
+            continue;
+        }
+        const cleaned = raw.replace(/^[\(\[]+|[\)\]]+$/g, '');
+        if (!cleaned) continue;
+        // Parse note name (only exact single note, not whole Spanish words)
+        const parsed = pianoParseSingleNoteToken(cleaned);
+        if (parsed !== null) {
+            let midi = 60 + pianoMod12(parsed + transposeSemitones) + octaveShift;
+            // Keep smooth melodic contour relative to previous note when in same register
+            if (midis.length > 0 && octaveShift === 0) {
+                const prev = midis[midis.length - 1];
+                if (midi - prev > 7) midi -= 12;
+                else if (prev - midi > 7) midi += 12;
+            }
+            midis.push(midi);
+        }
+    }
+    if (!midis.length) {
+        showToast('No se detectaron notas individuales en esta línea');
+        return;
+    }
+    midis.forEach((m, idx) => {
+        pianoPlayNote(m, idx * 0.34, 0.85, 0.25);
+    });
+}
+
+function pianoParseSingleNoteToken(tok) {
+    const clean = tok.trim().replace(/♯/g, '#').replace(/♭/g, 'b');
+    const exactMap = {
+        'do': 0, 'do#': 1, 'reb': 1, 're': 2, 're#': 3, 'mib': 3,
+        'mi': 4, 'fa': 5, 'fa#': 6, 'solb': 6, 'sol': 7, 'sol#': 8,
+        'lab': 8, 'la': 9, 'la#': 10, 'sib': 10, 'si': 11,
+        'c': 0, 'c#': 1, 'db': 1, 'd': 2, 'd#': 3, 'eb': 3,
+        'e': 4, 'f': 5, 'f#': 6, 'gb': 6, 'g': 7, 'g#': 8,
+        'ab': 8, 'a': 9, 'a#': 10, 'bb': 10, 'b': 11
+    };
+    const key = clean.toLowerCase();
+    return Object.prototype.hasOwnProperty.call(exactMap, key) ? exactMap[key] : null;
+}
+
+// Translate notes inside a melody string according to current notation + transpose
+function pianoTranslatePhraseText(phraseStr, transposeSemitones = 0) {
+    if (!phraseStr) return '';
+    const mode = pianoState.notation || 'dual';
+    // Replace standalone note tokens preserving separators and hints
+    return phraseStr.replace(/\b(Sol#|Solb|Sol|Do#|Dob|Do|Re#|Reb|Re|Mib|Mi|Fa#|Fa|La#|Lab|La|Sib|Si|C#|Db|D#|Eb|F#|Gb|G#|Ab|A#|Bb|[CDEFGAB])(?=#|b|\b)/g, (match) => {
+        // Avoid replacing Spanish prepositions/words if lowercase (regex only matches Capitalized!)
+        const pc = pianoParseSingleNoteToken(match);
+        if (pc === null) return match;
+        const shifted = pianoMod12(pc + transposeSemitones);
+        const n = PIANO_NOTES[shifted];
+        if (mode === 'en') return n.en;
+        if (mode === 'es') return n.es;
+        return n.es; // In melody lines, Do-Re-Mi is cleanest and unambiguous
+    });
+}
+
+// ===================== CIFRACLUB PARSER & TRANSPOSER =====================
+function pianoIsChordLine(line) {
+    const trimmed = line.trim();
+    if (!trimmed) return false;
+    // Ignore section headers like [Intro] or [Estribillo] unless every bracketed item is a chord
+    if (trimmed.startsWith('[') && trimmed.endsWith(']') && !pianoParseChord(trimmed.slice(1, -1))) {
+        return false;
+    }
+    const tokens = trimmed.split(/\s+/).filter(Boolean);
+    if (!tokens.length) return false;
+    let chordCount = 0;
+    let neutralCount = 0;
+    for (const t of tokens) {
+        if (/^[\|\-\/\(\)x\d\.]+$/i.test(t)) {
+            neutralCount++;
+            continue;
+        }
+        if (pianoParseChord(t)) {
+            chordCount++;
+        }
+    }
+    const meaningful = tokens.length - neutralCount;
+    if (meaningful <= 0) return false;
+    return chordCount > 0 && (chordCount / meaningful) >= 0.65;
+}
+
+function pianoExtractUniqueChordsFromSong(song, semitoneShift = 0) {
+    const seen = new Set();
+    const list = [];
+
+    const addToken = (tok) => {
+        const p = pianoParseChord(tok);
+        if (!p) return;
+        const shiftedRoot = pianoMod12(p.rootPc + semitoneShift);
+        const shiftedBass = p.bassPc !== null ? pianoMod12(p.bassPc + semitoneShift) : null;
+        const key = `${shiftedRoot}:${p.quality}:${shiftedBass !== null ? shiftedBass : ''}`;
+        if (!seen.has(key)) {
+            seen.add(key);
+            list.push({
+                ...p,
+                rootPc: shiftedRoot,
+                bassPc: shiftedBass,
+                key
+            });
+        }
+    };
+
+    if (song.chords_summary) {
+        song.chords_summary.split(/[\s,\-\|→]+/).forEach(addToken);
+    }
+    if (Array.isArray(song.sections)) {
+        song.sections.forEach(sec => {
+            if (sec.left_hand) {
+                sec.left_hand.split(/[\s,\-\|→]+/).forEach(addToken);
+            }
+        });
+    }
+    if (song.cifra_content) {
+        const lines = song.cifra_content.split(/\r?\n/);
+        for (const line of lines) {
+            // Check inline [Chord]
+            const bracketMatches = line.match(/\[([^\]]+)\]/g);
+            if (bracketMatches) {
+                bracketMatches.forEach(bm => addToken(bm.slice(1, -1)));
+            }
+            if (pianoIsChordLine(line)) {
+                line.split(/\s+/).forEach(addToken);
+            }
+        }
+    }
+    return list;
+}
+
+function pianoRenderCifraHtml(cifraText, semitoneShift = 0) {
+    if (!cifraText || !cifraText.trim()) return '';
+    const lines = cifraText.split(/\r?\n/);
+    const out = [];
+
+    for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed) {
+            out.push('<div class="piano-cifra-blank">&nbsp;</div>');
+            continue;
+        }
+        // Section header like [Intro] or [Parte 1]
+        if (trimmed.startsWith('[') && trimmed.endsWith(']') && !pianoParseChord(trimmed.slice(1, -1))) {
+            out.push(`<div class="piano-cifra-section-tag">${esc(trimmed.slice(1, -1))}</div>`);
+            continue;
+        }
+
+        if (pianoIsChordLine(line)) {
+            // Preserve horizontal whitespace while turning chord tokens into clickable pills!
+            const parts = line.split(/(\s+)/);
+            const htmlLine = parts.map(part => {
+                if (/^\s+$/.test(part) || !part) return part;
+                const parsed = pianoParseChord(part);
+                if (!parsed) return esc(part);
+                const disp = pianoFormatChordSymbol(parsed, semitoneShift, pianoState.notation === 'dual' ? 'es' : pianoState.notation);
+                const enRaw = pianoFormatChordSymbol(parsed, semitoneShift, 'en');
+                return `<button type="button" class="piano-inline-chord" onclick="pianoInspectAndPlayChord('${esc(enRaw)}')" title="Clic para escuchar y ver dedos de ${esc(pianoFormatChordSymbol(parsed, semitoneShift, 'dual'))}">${esc(disp)}</button>`;
+            }).join('');
+            out.push(`<div class="piano-cifra-chord-line">${htmlLine}</div>`);
+        } else {
+            // Lyric / note line (also support inline [Am] brackets!)
+            let escaped = esc(line);
+            escaped = escaped.replace(/\[([^\]]+)\]/g, (full, inner) => {
+                const parsed = pianoParseChord(inner);
+                if (!parsed) return `<span class="piano-cifra-section-inline">[${inner}]</span>`;
+                const disp = pianoFormatChordSymbol(parsed, semitoneShift, pianoState.notation === 'dual' ? 'es' : pianoState.notation);
+                const enRaw = pianoFormatChordSymbol(parsed, semitoneShift, 'en');
+                return `<button type="button" class="piano-inline-chord" onclick="pianoInspectAndPlayChord('${esc(enRaw)}')">${esc(disp)}</button>`;
+            });
+            out.push(`<div class="piano-cifra-lyric-line">${escaped}</div>`);
+        }
+    }
+    return `<div class="piano-cifra-sheet" id="pianoCifraSheet">${out.join('')}</div>`;
+}
+
+// ===================== MINI SVG KEYBOARD FOR SONG CHORD CARDS (CIFRACLUB STYLE) =====================
+function pianoRenderMiniChordDiagramSVG(parsedChord, hand = 'left', easySingleNote = false) {
+    const v = pianoBuildChordVoicing(parsedChord.rootPc, parsedChord.quality, 0, parsedChord.bassPc);
+    let activeMidis = [];
+    let fingerMap = {};
+
+    if (hand === 'left') {
+        if (easySingleNote) {
+            activeMidis = [v.bassMidi];
+            fingerMap[v.bassMidi] = '1';
+        } else {
+            activeMidis = v.lhMidis;
+            v.lhMidis.forEach((m, i) => { fingerMap[m] = String(v.lhFingers[i]); });
+        }
+    } else {
+        activeMidis = v.rhMidis;
+        v.rhMidis.forEach((m, i) => { fingerMap[m] = String(v.rhFingers[i]); });
+    }
+
+    // Determine dynamic octave window (14 white keys = 2 octaves, starting at C of lowest active note)
+    const minM = Math.min(...activeMidis);
+    const maxM = Math.max(...activeMidis);
+    const startOctaveC = Math.floor(minM / 12) * 12;
+    const spanSemis = maxM - startOctaveC;
+    const numOctaves = spanSemis >= 12 ? 2 : 1;
+    const endMidi = startOctaveC + (numOctaves * 12) - 1;
+
+    const whiteW = numOctaves === 1 ? 24 : 15.5;
+    const whiteH = 74;
+    const blackW = whiteW * 0.64;
+    const blackH = 45;
+
+    const whites = [];
+    const blacks = [];
+    let wIdx = 0;
+
+    for (let m = startOctaveC; m <= endMidi; m++) {
+        const pc = pianoMod12(m);
+        const info = PIANO_NOTES[pc];
+        if (!info.black) {
+            whites.push({ midi: m, pc, x: wIdx * whiteW });
+            wIdx++;
+        } else {
+            blacks.push({ midi: m, pc, x: (wIdx * whiteW) - (blackW / 2) });
+        }
+    }
+
+    const totalW = wIdx * whiteW;
+    const activeSet = new Set(activeMidis);
+
+    const whiteRects = whites.map(w => {
+        const active = activeSet.has(w.midi);
+        const f = fingerMap[w.midi] || '';
+        return `
+            <rect x="${w.x + 0.6}" y="0.6" width="${whiteW - 1.2}" height="${whiteH - 1.2}" rx="3.5"
+                  class="piano-mini-white ${active ? 'active' : ''}" />
+            ${active && f ? `
+                <circle cx="${w.x + whiteW / 2}" cy="${whiteH - 13}" r="7.2" class="piano-mini-finger-bg" />
+                <text x="${w.x + whiteW / 2}" y="${whiteH - 9.8}" text-anchor="middle" class="piano-mini-finger-txt">${f}</text>
+            ` : ''}
+        `;
+    }).join('');
+
+    const blackRects = blacks.map(b => {
+        const active = activeSet.has(b.midi);
+        const f = fingerMap[b.midi] || '';
+        return `
+            <rect x="${b.x}" y="0.6" width="${blackW}" height="${blackH}" rx="2.8"
+                  class="piano-mini-black ${active ? 'active' : ''}" />
+            ${active && f ? `
+                <circle cx="${b.x + blackW / 2}" cy="${blackH - 10}" r="6.3" class="piano-mini-finger-bg is-black" />
+                <text x="${b.x + blackW / 2}" y="${blackH - 7}" text-anchor="middle" class="piano-mini-finger-txt is-black">${f}</text>
+            ` : ''}
+        `;
+    }).join('');
+
+    const noteNamesList = activeMidis.map(m => PIANO_NOTES[pianoMod12(m)][pianoState.notation === 'en' ? 'en' : 'es']).join(' · ');
+    const fingerSummary = activeMidis.map(m => fingerMap[m]).join(' - ');
+
+    return {
+        svg: `<svg viewBox="0 0 ${totalW} ${whiteH}" class="piano-mini-svg" aria-label="Diagrama de acorde">${whiteRects}${blackRects}</svg>`,
+        noteNamesList,
+        fingerSummary,
+        midis: activeMidis
+    };
+}
+
+// ===================== INTERACTIVE 3-OCTAVE FULL KEYBOARD (C3..B5) =====================
+function pianoRenderFullKeyboardHTML(highlightMap = {}) {
+    // highlightMap: { [midi]: { hand: 'left'|'right', finger: 1..5, isRoot: bool } }
+    // 3 octaves: C3 (48) to B5 (83) -> 21 white keys!
+    const startMidi = 48;
+    const endMidi = 83;
+    const totalWhites = 21;
+    const whitePct = 100 / totalWhites;
+    const blackPct = whitePct * 0.64;
+
+    let wCount = 0;
+    const whiteHtml = [];
+    const blackHtml = [];
+
+    for (let m = startMidi; m <= endMidi; m++) {
+        const pc = pianoMod12(m);
+        const oct = Math.floor(m / 12) - 1;
+        const nInfo = PIANO_NOTES[pc];
+        const hl = highlightMap[m];
+        const hlClass = hl ? ` is-chord-key is-${hl.hand}${hl.isRoot ? ' is-root' : ''}` : '';
+        const idModeActive = pianoState.identifyMode && pianoState.identifyMidis.includes(m) ? ' is-chord-key is-right' : '';
+
+        const labelNote = pianoState.notation === 'en'
+            ? (pc === 0 ? `C${oct}` : nInfo.en)
+            : (pianoState.notation === 'es'
+                ? (pc === 0 ? `Do${oct}` : nInfo.es)
+                : (pc === 0 ? `Do${oct}/C${oct}` : `${nInfo.es}`));
+
+        if (!nInfo.black) {
+            const leftPct = wCount * whitePct;
+            whiteHtml.push(`
+                <button type="button"
+                    class="piano-key-white${hlClass}${idModeActive}${m === 60 ? ' is-middle-c' : ''}"
+                    style="left:${leftPct.toFixed(4)}%;width:${whitePct.toFixed(4)}%"
+                    data-piano-midi="${m}"
+                    onmousedown="pianoOnKeyPress(${m}, event)"
+                    ontouchstart="pianoOnKeyPress(${m}, event)"
+                    title="${nInfo.es} (${nInfo.en}${oct})">
+                    ${m === 60 ? '<span class="piano-c4-dot" title="Do Central (C4)">●</span>' : ''}
+                    ${hl && hl.finger ? `<span class="piano-finger-pill is-${hl.hand}" title="${hl.hand === 'left' ? 'Mano Izquierda' : 'Mano Derecha'}: Dedo ${hl.finger} (${PIANO_FINGER_NAMES[hl.finger]})">${hl.finger}</span>` : ''}
+                    <span class="piano-key-label">${esc(labelNote)}</span>
+                </button>
+            `);
+            wCount++;
+        } else {
+            const leftPct = (wCount * whitePct) - (blackPct / 2);
+            const blackLabel = pianoState.notation === 'en' ? nInfo.en : nInfo.es;
+            blackHtml.push(`
+                <button type="button"
+                    class="piano-key-black${hlClass}${idModeActive}"
+                    style="left:${leftPct.toFixed(4)}%;width:${blackPct.toFixed(4)}%"
+                    data-piano-midi="${m}"
+                    onmousedown="pianoOnKeyPress(${m}, event)"
+                    ontouchstart="pianoOnKeyPress(${m}, event)"
+                    title="${nInfo.es} / ${nInfo.esFlat} (${nInfo.en}${oct})">
+                    ${hl && hl.finger ? `<span class="piano-finger-pill is-${hl.hand}" title="${hl.hand === 'left' ? 'Mano Izquierda' : 'Mano Derecha'}: Dedo ${hl.finger} (${PIANO_FINGER_NAMES[hl.finger]})">${hl.finger}</span>` : ''}
+                    <span class="piano-key-black-label">${esc(blackLabel)}</span>
+                </button>
+            `);
+        }
+    }
+
+    return `
+        <div class="piano-keyboard-scroll">
+            <div class="piano-keyboard-bed">
+                ${whiteHtml.join('')}
+                ${blackHtml.join('')}
+            </div>
+        </div>
+    `;
+}
+
+// ===================== VISUAL HAND FINGERING DIAGRAM (SEEN FROM ABOVE) =====================
+function pianoRenderHandsSVG(lhMap, rhMap) {
+    // lhMap: { [fingerNum 1..5]: 'La' }, rhMap: { [fingerNum 1..5]: 'Do#' }
+    // Left hand from left to right: 5 (Pinky), 4 (Ring), 3 (Middle), 2 (Index), 1 (Thumb)
+    // Right hand from left to right: 1 (Thumb), 2 (Index), 3 (Middle), 4 (Ring), 5 (Pinky)
+    const renderHandCard = (title, handKey, order, activeMap) => {
+        const fingerGeom = {
+            5: { h: 48, label: 'Meñique' },
+            4: { h: 64, label: 'Anular' },
+            3: { h: 72, label: 'Medio' },
+            2: { h: 64, label: 'Índice' },
+            1: { h: 42, label: 'Pulgar' },
+        };
+        const pills = order.map(fNum => {
+            const g = fingerGeom[fNum];
+            const assignedNote = activeMap[fNum] || null;
+            const isAct = Boolean(assignedNote);
+            return `
+                <div class="piano-hand-finger ${isAct ? 'active is-' + handKey : ''} ${fNum === 1 ? 'is-thumb' : ''}">
+                    <div class="piano-finger-note-tag">${isAct ? esc(assignedNote) : '&nbsp;'}</div>
+                    <div class="piano-finger-bar" style="height:${g.h}px">
+                        <span class="piano-finger-num">${fNum}</span>
+                    </div>
+                    <div class="piano-finger-name">${g.label}</div>
+                </div>
+            `;
+        }).join('');
+
+        const activeSummary = order
+            .filter(f => activeMap[f])
+            .map(f => `<span class="piano-hand-chip is-${handKey}"><b>Dedo ${f}</b> (${fingerGeom[f].label}) → ${esc(activeMap[f])}</span>`)
+            .join('');
+
+        return `
+            <div class="piano-hand-box">
+                <div class="piano-hand-box-head">
+                    <span>${title}</span>
+                    <span class="piano-hand-order-hint">${handKey === 'left' ? 'Meñique (5) → Pulgar (1)' : 'Pulgar (1) → Meñique (5)'}</span>
+                </div>
+                <div class="piano-hand-visual">
+                    ${pills}
+                </div>
+                <div class="piano-hand-palm">${handKey === 'left' ? '🤚 Palma Izquierda' : '✋ Palma Derecha'}</div>
+                <div class="piano-hand-chips">
+                    ${activeSummary || '<span style="font-size:0.76rem;color:var(--text-muted)">Sin notas asignadas en este modo</span>'}
+                </div>
+            </div>
+        `;
+    };
+
+    return `
+        <div class="piano-hands-grid">
+            ${renderHandCard('🤚 Mano Izquierda (Acompañamiento / Bajo)', 'left', [5, 4, 3, 2, 1], lhMap)}
+            ${renderHandCard('✋ Mano Derecha (Acorde / Melodía)', 'right', [1, 2, 3, 4, 5], rhMap)}
+        </div>
+    `;
+}
+
+// ===================== MAIN ENTRYPOINT IN PERSONAL VIEW =====================
+async function renderPersonalPiano(container) {
+    if (!pianoState.kbListenerBound) {
+        pianoBindComputerKeyboard();
+        pianoState.kbListenerBound = true;
+    }
+
+    const [songs, progressions] = await Promise.all([
+        api(eel.get_piano_songs),
+        api(eel.get_piano_progressions)
+    ]);
+    pianoState.songs = Array.isArray(songs) ? songs : [];
+    pianoState.progressions = Array.isArray(progressions) ? progressions : [];
+
+    if (!pianoState.selectedSongId && pianoState.songs.length > 0) {
+        pianoState.selectedSongId = pianoState.songs[0].id;
+    } else if (pianoState.selectedSongId && !pianoState.songs.some(s => s.id === pianoState.selectedSongId)) {
+        pianoState.selectedSongId = pianoState.songs.length > 0 ? pianoState.songs[0].id : null;
+    }
+
+    pianoPaintWorkspace(container);
+}
+
+function pianoPaintWorkspace(container = null) {
+    const el = container || document.getElementById('personalContent');
+    if (!el) return;
+
+    const sub = pianoState.subTab || 'songbook';
+    const notMode = pianoState.notation || 'dual';
+
+    let bodyHtml = '';
+    if (sub === 'songbook') {
+        bodyHtml = pianoRenderSongbookTab();
+    } else if (sub === 'chords') {
+        bodyHtml = pianoRenderChordExplorerTab();
+    } else {
+        bodyHtml = pianoRenderGuideTranslatorTab();
+    }
+
+    el.innerHTML = `
+        <div class="piano-toolbar-top">
+            <div class="piano-mode-pills">
+                <button type="button" class="piano-mode-pill ${sub === 'songbook' ? 'active' : ''}" onclick="switchPianoSubTab('songbook')">
+                    🎸 Cancionero (${pianoState.songs.length})
+                </button>
+                <button type="button" class="piano-mode-pill ${sub === 'chords' ? 'active' : ''}" onclick="switchPianoSubTab('chords')">
+                    🎹 Diccionario de Acordes y Dedos
+                </button>
+                <button type="button" class="piano-mode-pill ${sub === 'guide' ? 'active' : ''}" onclick="switchPianoSubTab('guide')">
+                    🧭 Traductor & Mapa del Teclado
+                </button>
+            </div>
+            <div class="piano-notation-switcher" title="Elegí cómo querés leer las notas y acordes en toda la herramienta">
+                <span class="piano-notation-lbl">Notación:</span>
+                <button type="button" class="piano-not-btn ${notMode === 'dual' ? 'active' : ''}" onclick="setPianoNotation('dual')">Ambas (La / A)</button>
+                <button type="button" class="piano-not-btn ${notMode === 'es' ? 'active' : ''}" onclick="setPianoNotation('es')">Do-Re-Mi</button>
+                <button type="button" class="piano-not-btn ${notMode === 'en' ? 'active' : ''}" onclick="setPianoNotation('en')">Cifrado (C-D-E)</button>
+            </div>
+        </div>
+        ${bodyHtml}
+    `;
+}
+
+// ===================== TAB 1: SONGBOOK (ESTILO CIFRACLUB) =====================
+function pianoRenderSongbookTab() {
+    const filter = pianoState.songFilter || 'all';
+    const q = (pianoState.songSearch || '').trim().toLowerCase();
+
+    const filtered = pianoState.songs.filter(s => {
+        if (filter === 'fav' && !s.is_favorite) return false;
+        if (filter !== 'all' && filter !== 'fav' && s.status !== filter) return false;
+        if (q) {
+            const hay = `${s.title} ${s.artist} ${s.chords_summary} ${s.notes}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+        }
+        return true;
+    });
+
+    const activeSong = pianoState.songs.find(s => s.id === pianoState.selectedSongId) || filtered[0] || null;
+    if (activeSong && pianoState.selectedSongId !== activeSong.id) {
+        pianoState.selectedSongId = activeSong.id;
+        pianoState.liveTranspose = null;
+    }
+
+    const statusBadge = (st) => {
+        if (st === 'mastered') return '<span class="piano-status-pill is-mastered">Dominada</span>';
+        if (st === 'wishlist') return '<span class="piano-status-pill is-wishlist">Por sacar</span>';
+        return '<span class="piano-status-pill is-learning">Aprendiendo</span>';
+    };
+
+    const sidebarHtml = `
+        <aside class="piano-song-sidebar card">
+            <div class="piano-sidebar-head">
+                <div style="font-weight:700;font-size:0.95rem">Mis Canciones</div>
+                <button type="button" class="btn btn-primary btn-sm" onclick="openPianoSongModal()">+ Canción</button>
+            </div>
+            <input type="text" class="form-control piano-search-input" placeholder="Buscar canción, artista o acorde..."
+                   value="${esc(pianoState.songSearch)}" oninput="onPianoSongSearch(this.value)">
+            <div class="piano-filter-chips">
+                <button type="button" class="piano-fchip ${filter === 'all' ? 'active' : ''}" onclick="setPianoSongFilter('all')">Todas</button>
+                <button type="button" class="piano-fchip ${filter === 'learning' ? 'active' : ''}" onclick="setPianoSongFilter('learning')">Aprendiendo</button>
+                <button type="button" class="piano-fchip ${filter === 'wishlist' ? 'active' : ''}" onclick="setPianoSongFilter('wishlist')">Por sacar</button>
+                <button type="button" class="piano-fchip ${filter === 'mastered' ? 'active' : ''}" onclick="setPianoSongFilter('mastered')">Dominadas</button>
+                <button type="button" class="piano-fchip ${filter === 'fav' ? 'active' : ''}" onclick="setPianoSongFilter('fav')">⭐</button>
+            </div>
+            <div class="piano-song-list">
+                ${filtered.length ? filtered.map(s => {
+                    const isSel = activeSong && activeSong.id === s.id;
+                    const parsedKey = pianoParseChord(s.musical_key || 'C');
+                    const keyLabel = parsedKey ? pianoFormatChordSymbol(parsedKey, s.transpose_semitones || 0, pianoState.notation === 'en' ? 'en' : 'es') : (s.musical_key || 'C');
+                    return `
+                        <div class="piano-song-item ${isSel ? 'active' : ''}" onclick="selectPianoSong(${s.id})">
+                            <div class="piano-song-item-top">
+                                <span class="piano-song-item-title">${s.is_favorite ? '⭐ ' : ''}${esc(s.title)}</span>
+                                ${statusBadge(s.status)}
+                            </div>
+                            <div class="piano-song-item-sub">${esc(s.artist || 'Sin artista')}</div>
+                            <div class="piano-song-item-meta">
+                                <span>🎵 Tono: <b>${esc(keyLabel)}</b></span>
+                                <span>⏱ ${esc(s.time_signature || '4/4')} · ${s.bpm || 90} BPM</span>
+                            </div>
+                        </div>
+                    `;
+                }).join('') : `
+                    <div class="empty-state" style="padding:24px 10px">
+                        <div style="font-size:1.6rem;margin-bottom:6px">🎹</div>
+                        <div style="font-size:0.84rem;color:var(--text-muted)">No hay canciones en este filtro.</div>
+                    </div>
+                `}
+            </div>
+        </aside>
+    `;
+
+    if (!activeSong) {
+        return `
+            <div class="piano-songbook-layout">
+                ${sidebarHtml}
+                <div class="card" style="display:flex;flex-direction:column;align-items:center;justify-content:center;padding:48px 24px;text-align:center">
+                    <div style="font-size:2.6rem;margin-bottom:10px">🎼</div>
+                    <h3 style="margin-bottom:6px">Guardá tu primera canción</h3>
+                    <p style="color:var(--text-muted);font-size:0.9rem;max-width:440px;margin-bottom:18px">
+                        Podés pegar acordes y letra directo desde CifraClub o dividir el tema por partes (Mano Derecha + Mano Izquierda) con diagramas automáticos de dedos.
+                    </p>
+                    <button type="button" class="btn btn-primary" onclick="openPianoSongModal()">+ Agregar Canción</button>
+                </div>
+            </div>
+        `;
+    }
+
+    const semitones = pianoState.liveTranspose !== null ? pianoState.liveTranspose : (activeSong.transpose_semitones || 0);
+    const keyParsed = pianoParseChord(activeSong.musical_key || 'C');
+    const currentKeyDisp = keyParsed
+        ? pianoFormatChordSymbol(keyParsed, semitones, 'dual')
+        : esc(activeSong.musical_key || 'C');
+
+    const uniqueChords = pianoExtractUniqueChordsFromSong(activeSong, semitones);
+    const diagHand = pianoState.diagramHand || 'left';
+    const easyLeft = pianoState.easyLeftMode;
+
+    // Mini chord cards strip (CifraClub top chord gallery!)
+    const chordCardsHtml = uniqueChords.length ? `
+        <div class="piano-song-chords-box">
+            <div class="piano-song-chords-header">
+                <div>
+                    <span class="piano-section-kicker">ACORDES DE LA CANCIÓN (${uniqueChords.length})</span>
+                    <span class="piano-section-subhint">Tocá cualquiera para escucharlo y ver sus inversiones arriba/abajo</span>
+                </div>
+                <div class="piano-diag-controls">
+                    <div class="piano-seg-group">
+                        <button type="button" class="piano-seg-btn ${diagHand === 'left' ? 'active' : ''}" onclick="setPianoDiagramHand('left')">🤚 Mano Izq.</button>
+                        <button type="button" class="piano-seg-btn ${diagHand === 'right' ? 'active' : ''}" onclick="setPianoDiagramHand('right')">✋ Mano Der.</button>
+                    </div>
+                    ${diagHand === 'left' ? `
+                        <button type="button" class="piano-seg-btn is-toggle ${easyLeft ? 'active' : ''}" onclick="togglePianoEasyLeft()" title="En vez de 3 teclas a la vez, muestra solo la nota raíz grave para acompañar sin trabarte">
+                            ${easyLeft ? '☝️ Modo Fácil: 1 tecla' : '🎹 Acorde completo (3 teclas)'}
+                        </button>
+                    ` : ''}
+                </div>
+            </div>
+            <div class="piano-mini-chords-grid">
+                ${uniqueChords.map(ch => {
+                    const diag = pianoRenderMiniChordDiagramSVG(ch, diagHand, diagHand === 'left' && easyLeft);
+                    const enSym = pianoFormatChordSymbol(ch, 0, 'en');
+                    const titleSym = pianoFormatChordSymbol(ch, 0, pianoState.notation);
+                    const isInspected = pianoState.inspectorChordStr === enSym;
+                    return `
+                        <div class="piano-mini-chord-card ${isInspected ? 'is-selected' : ''}" onclick="pianoInspectAndPlayChord('${esc(enSym)}')">
+                            <div class="piano-mini-chord-title">${esc(titleSym)}</div>
+                            <div class="piano-mini-chord-type">${esc(ch.typeObj.label)}</div>
+                            ${diag.svg}
+                            <div class="piano-mini-chord-notes">${esc(diag.noteNamesList)}</div>
+                            <div class="piano-mini-chord-fingers">
+                                ${diagHand === 'left' && easyLeft ? 'Bajo (1 tecla)' : `Dedos ${diagHand === 'left' ? 'MI' : 'MD'}: <b>${diag.fingerSummary}</b>`}
+                            </div>
+                        </div>
+                    `;
+                }).join('')}
+            </div>
+        </div>
+    ` : '';
+
+    // Interactive Sticky/Collapsible Inspector Keyboard for the clicked chord in the song!
+    const inspParsed = pianoParseChord(pianoState.inspectorChordStr) || uniqueChords[0] || pianoParseChord('A');
+    const inspectorHtml = inspParsed ? pianoRenderSongChordInspector(inspParsed) : '';
+
+    // Structured Sections (Mano Derecha + Mano Izquierda + Cómo se juntan)
+    const sections = Array.isArray(activeSong.sections) ? activeSong.sections : [];
+    const sectionsHtml = sections.length ? `
+        <div class="piano-parts-section">
+            <div class="piano-section-kicker" style="margin-bottom:10px">GUÍA POR PARTES (MANO DERECHA + MANO IZQUIERDA)</div>
+            <div class="piano-parts-grid">
+                ${sections.map((sec, idx) => {
+                    const translatedRH = pianoTranslatePhraseText(sec.right_hand || '', semitones);
+                    const lhChords = (sec.left_hand || '').split(/[\s,]+/).filter(Boolean);
+                    const lhHtml = lhChords.map(tok => {
+                        const p = pianoParseChord(tok);
+                        if (!p) return `<span class="tag">${esc(tok)}</span>`;
+                        const disp = pianoFormatChordSymbol(p, semitones, pianoState.notation);
+                        const enRaw = pianoFormatChordSymbol(p, semitones, 'en');
+                        return `<button type="button" class="piano-inline-chord is-pill" onclick="pianoInspectAndPlayChord('${esc(enRaw)}')">🔊 ${esc(disp)}</button>`;
+                    }).join(' ');
+                    const easyText = sec.left_easy ? pianoTranslatePhraseText(sec.left_easy, semitones) : '';
+
+                    return `
+                        <div class="piano-part-card">
+                            <div class="piano-part-card-head">
+                                <span class="piano-part-title">${esc(sec.name || ('Parte ' + (idx + 1)))}</span>
+                                ${sec.right_hand ? `
+                                    <button type="button" class="btn btn-secondary btn-sm" onclick="pianoPlaySectionRH(${activeSong.id}, ${idx})">
+                                        ▶ Escuchar melodía
+                                    </button>
+                                ` : ''}
+                            </div>
+                            ${sec.right_hand ? `
+                                <div class="piano-part-row">
+                                    <span class="piano-part-hand-badge is-rh">✋ Mano Derecha</span>
+                                    <div class="piano-part-notes">${esc(translatedRH)}</div>
+                                </div>
+                            ` : ''}
+                            ${sec.left_hand ? `
+                                <div class="piano-part-row">
+                                    <span class="piano-part-hand-badge is-lh">🤚 Mano Izquierda</span>
+                                    <div class="piano-part-chords">
+                                        ${lhHtml}
+                                        ${easyText ? `<span class="piano-easy-hint">Modo fácil (1 tecla): <b>${esc(easyText)}</b></span>` : ''}
+                                    </div>
+                                </div>
+                            ` : ''}
+                            ${sec.sync_tip ? `
+                                <div class="piano-part-tip">🔗 <b>Cómo juntarlas:</b> ${esc(sec.sync_tip)}</div>
+                            ` : ''}
+                        </div>
+                    `;
+                }).join('')}
+            </div>
+        </div>
+    ` : '';
+
+    const cifraHtml = activeSong.cifra_content && activeSong.cifra_content.trim()
+        ? `
+            <div class="piano-cifra-container">
+                <div class="piano-section-kicker" style="margin-bottom:8px">CIFRADO & LETRA INTERACTIVA (CLIC EN CUALQUIER ACORDE)</div>
+                ${pianoRenderCifraHtml(activeSong.cifra_content, semitones)}
+            </div>
+        `
+        : '';
+
+    const transposeChanged = semitones !== (activeSong.transpose_semitones || 0);
+    const beatsCount = parseInt((activeSong.time_signature || '4/4').split('/')[0]) || 4;
+
+    return `
+        <div class="piano-songbook-layout">
+            ${sidebarHtml}
+            <div class="piano-song-main">
+                <div class="card piano-song-header-card">
+                    <div class="piano-song-title-row">
+                        <div>
+                            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                                <button type="button" class="piano-fav-btn" onclick="togglePianoSongFav(${activeSong.id})" title="Marcar favorita">
+                                    ${activeSong.is_favorite ? '⭐' : '☆'}
+                                </button>
+                                <h2 class="piano-song-h2">${esc(activeSong.title)}</h2>
+                                ${statusBadge(activeSong.status)}
+                            </div>
+                            <div class="piano-song-artist-line">
+                                ${esc(activeSong.artist || 'Artista no especificado')}
+                                · Compás <b>${esc(activeSong.time_signature || '4/4')}</b>
+                                · <b>${activeSong.bpm || 90} BPM</b>
+                                ${activeSong.practice_count ? ` · Practicada <b>${activeSong.practice_count}x</b>${activeSong.last_practiced ? ' (últ. ' + fmtDate(activeSong.last_practiced) + ')' : ''}` : ''}
+                            </div>
+                        </div>
+                        <div class="piano-song-actions">
+                            ${activeSong.youtube_url ? `
+                                <a href="${esc(activeSong.youtube_url)}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">▶ Tutorial YouTube</a>
+                            ` : ''}
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="logPianoPracticeUI(${activeSong.id})" title="Registrar que practicaste esta canción hoy">✓ Practiqué hoy</button>
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="openPianoSongModal(${activeSong.id})">✏️ Editar</button>
+                            <button type="button" class="btn btn-ghost btn-sm" style="color:#ef4444" onclick="deletePianoSongUI(${activeSong.id})" title="Eliminar canción">🗑️</button>
+                        </div>
+                    </div>
+
+                    <!-- CIFRACLUB UTILITY BAR: Transpose + Metronome + Auto-scroll -->
+                    <div class="piano-cifra-bar">
+                        <div class="piano-cifra-tool">
+                            <span class="piano-tool-lbl">Tono:</span>
+                            <button type="button" class="piano-step-btn" onclick="shiftPianoSongTranspose(${activeSong.id}, -1)">- ½</button>
+                            <span class="piano-tone-readout">${currentKeyDisp}${semitones !== 0 ? ` (${semitones > 0 ? '+' + semitones : semitones})` : ''}</span>
+                            <button type="button" class="piano-step-btn" onclick="shiftPianoSongTranspose(${activeSong.id}, 1)">+ ½</button>
+                            ${semitones !== 0 ? `<button type="button" class="btn btn-ghost btn-sm" style="padding:3px 8px;font-size:0.74rem" onclick="resetPianoSongTranspose(${activeSong.id})">Original</button>` : ''}
+                            ${transposeChanged ? `<button type="button" class="btn btn-primary btn-sm" style="padding:3px 10px;font-size:0.74rem" onclick="savePianoSongTranspose(${activeSong.id}, ${semitones})">Guardar tono</button>` : ''}
+                        </div>
+
+                        <div class="piano-cifra-tool">
+                            <button type="button" class="piano-tool-toggle ${pianoState.metroActive ? 'active' : ''}" onclick="togglePianoMetronome(${activeSong.bpm || 84}, ${beatsCount})">
+                                ⏱ ${pianoState.metroActive ? 'Detener' : 'Metrónomo'} (${pianoState.metroActive ? pianoState.metroBpm : (activeSong.bpm || 84)} BPM · ${beatsCount}/4)
+                            </button>
+                            ${pianoState.metroActive ? `
+                                <button type="button" class="piano-step-btn" onclick="adjustPianoMetroBpm(-4)">-</button>
+                                <button type="button" class="piano-step-btn" onclick="adjustPianoMetroBpm(4)">+</button>
+                                <span class="piano-metro-dots" id="pianoMetroDots">
+                                    ${Array.from({ length: pianoState.metroBeats }, (_, i) => `<span class="piano-metro-dot ${i === 0 ? 'is-accent' : ''}" data-beat="${i + 1}">${i + 1}</span>`).join('')}
+                                </span>
+                            ` : ''}
+                        </div>
+
+                        <div class="piano-cifra-tool">
+                            <button type="button" class="piano-tool-toggle ${pianoState.autoScrollActive ? 'active' : ''}" onclick="togglePianoAutoScroll()">
+                                📜 ${pianoState.autoScrollActive ? 'Pausar scroll' : 'Auto-scroll'}
+                            </button>
+                            ${pianoState.autoScrollActive ? `
+                                <select class="piano-mini-select" onchange="setPianoAutoScrollSpeed(this.value)">
+                                    <option value="1" ${pianoState.autoScrollSpeed === 1 ? 'selected' : ''}>0.5x</option>
+                                    <option value="2" ${pianoState.autoScrollSpeed === 2 ? 'selected' : ''}>1x</option>
+                                    <option value="3" ${pianoState.autoScrollSpeed === 3 ? 'selected' : ''}>1.5x</option>
+                                </select>
+                            ` : ''}
+                        </div>
+                    </div>
+
+                    ${activeSong.notes ? `
+                        <div class="piano-song-notes-banner">
+                            💡 <b>Dónde poner las manos / Consejos:</b> ${esc(activeSong.notes)}
+                        </div>
+                    ` : ''}
+                </div>
+
+                ${chordCardsHtml}
+                ${inspectorHtml}
+                ${sectionsHtml}
+                ${cifraHtml}
+            </div>
+        </div>
+    `;
+}
+
+// Detailed chord + keyboard + finger placement inspector inside Songbook!
+function pianoRenderSongChordInspector(parsedChord) {
+    const v = pianoBuildChordVoicing(parsedChord.rootPc, parsedChord.quality, pianoState.inversion, parsedChord.bassPc);
+    const titleDual = pianoFormatChordSymbol(parsedChord, 0, 'dual');
+    const enRaw = pianoFormatChordSymbol(parsedChord, 0, 'en');
+
+    const highlightMap = {};
+    const lhFingerMap = {};
+    const rhFingerMap = {};
+
+    if (pianoState.diagramHand === 'left') {
+        if (pianoState.easyLeftMode) {
+            highlightMap[v.bassMidi] = { hand: 'left', finger: 1, isRoot: true };
+            lhFingerMap[1] = pianoPcName(pianoMod12(v.bassMidi), pianoState.notation === 'en' ? 'en' : 'es');
+        } else {
+            v.lhMidis.forEach((m, idx) => {
+                const f = v.lhFingers[idx];
+                highlightMap[m] = { hand: 'left', finger: f, isRoot: pianoMod12(m) === v.rootPc };
+                lhFingerMap[f] = pianoPcName(pianoMod12(m), pianoState.notation === 'en' ? 'en' : 'es');
+            });
+        }
+    } else {
+        // Show bass note softly in left hand + full chord in right hand so she sees both!
+        highlightMap[v.bassMidi] = { hand: 'left', finger: 5, isRoot: true };
+        lhFingerMap[5] = pianoPcName(pianoMod12(v.bassMidi), pianoState.notation === 'en' ? 'en' : 'es');
+        v.rhMidis.forEach((m, idx) => {
+            const f = v.rhFingers[idx];
+            highlightMap[m] = { hand: 'right', finger: f, isRoot: pianoMod12(m) === v.rootPc };
+            rhFingerMap[f] = pianoPcName(pianoMod12(m), pianoState.notation === 'en' ? 'en' : 'es');
+        });
+    }
+
+    const invNames = ['Fundamental', '1ª Inversión', '2ª Inversión', '3ª Inversión'];
+
+    return `
+        <div class="card piano-inspector-card" id="pianoSongInspector">
+            <div class="piano-inspector-head">
+                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+                    <span class="piano-inspector-badge">🎹 Acorde seleccionado: <b>${esc(titleDual)}</b></span>
+                    <span style="font-size:0.8rem;color:var(--text-muted)">${esc(v.typeObj.desc)}</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                    <button type="button" class="btn btn-primary btn-sm" onclick="pianoInspectAndPlayChord('${esc(enRaw)}', false)">🔊 Acorde</button>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="pianoInspectAndPlayChord('${esc(enRaw)}', true)">🎶 Arpegiar</button>
+                    <button type="button" class="btn btn-ghost btn-sm" onclick="togglePianoInspectorOpen()">
+                        ${pianoState.inspectorOpen ? 'Ocultar teclado ▲' : 'Ver teclado y dedos ▼'}
+                    </button>
+                </div>
+            </div>
+            ${pianoState.inspectorOpen ? `
+                <div class="piano-inv-strip">
+                    <span style="font-size:0.78rem;color:var(--text-muted);font-weight:600">Posición / Inversión:</span>
+                    ${Array.from({ length: v.maxInversions }, (_, idx) => `
+                        <button type="button" class="piano-inv-pill ${v.inversion === idx ? 'active' : ''}"
+                                onclick="setPianoInspectorInversion(${idx}, '${esc(enRaw)}')">
+                            ${invNames[idx] || ('Inv. ' + idx)}
+                        </button>
+                    `).join('')}
+                    <span style="font-size:0.75rem;color:var(--text-muted);margin-left:auto">
+                        💡 Los números en las teclas indican qué dedo apoyar (1=Pulgar … 5=Meñique)
+                    </span>
+                </div>
+                ${pianoRenderFullKeyboardHTML(highlightMap)}
+                ${pianoRenderHandsSVG(lhFingerMap, rhFingerMap)}
+            ` : ''}
+        </div>
+    `;
+}
+
+// ===================== TAB 2: FULL CHORD EXPLORER & FINGER POSITIONING =====================
+function pianoRenderChordExplorerTab() {
+    const v = pianoBuildChordVoicing(pianoState.rootPc, pianoState.chordType, pianoState.inversion, pianoState.slashBassPc);
+    const highlightMap = {};
+    const lhFingerMap = {};
+    const rhFingerMap = {};
+
+    if (!pianoState.identifyMode) {
+        if (pianoState.handMode === 'left' || pianoState.handMode === 'both') {
+            if (pianoState.handMode === 'both' || pianoState.easyLeftMode) {
+                highlightMap[v.bassMidi] = { hand: 'left', finger: 5, isRoot: true };
+                lhFingerMap[5] = pianoPcName(pianoMod12(v.bassMidi), pianoState.notation === 'en' ? 'en' : 'es');
+            } else {
+                v.lhMidis.forEach((m, i) => {
+                    const f = v.lhFingers[i];
+                    highlightMap[m] = { hand: 'left', finger: f, isRoot: pianoMod12(m) === v.rootPc };
+                    lhFingerMap[f] = pianoPcName(pianoMod12(m), pianoState.notation === 'en' ? 'en' : 'es');
+                });
+            }
+        }
+        if (pianoState.handMode === 'right' || pianoState.handMode === 'both') {
+            v.rhMidis.forEach((m, i) => {
+                const f = v.rhFingers[i];
+                highlightMap[m] = { hand: 'right', finger: f, isRoot: pianoMod12(m) === v.rootPc };
+                rhFingerMap[f] = pianoPcName(pianoMod12(m), pianoState.notation === 'en' ? 'en' : 'es');
+            });
+        }
+    }
+
+    const parsedCurrent = {
+        rootPc: pianoState.rootPc,
+        preferFlat: false,
+        quality: pianoState.chordType,
+        typeObj: v.typeObj,
+        bassPc: pianoState.slashBassPc,
+        bassFlat: false
+    };
+    const chordTitleDual = pianoFormatChordSymbol(parsedCurrent, 0, 'dual');
+    const chordNotesNames = v.rhMidis.map(m => pianoPcName(pianoMod12(m), pianoState.notation)).join('  —  ');
+    const invNames = ['Fundamental (Raíz abajo)', '1ª Inversión', '2ª Inversión', '3ª Inversión'];
+
+    let identifiedBanner = '';
+    if (pianoState.identifyMode) {
+        const match = pianoIdentifyChordFromMidis(pianoState.identifyMidis);
+        const pressedList = [...pianoState.identifyMidis].sort((a, b) => a - b)
+            .map(m => pianoPcName(pianoMod12(m), 'dual')).join(' + ');
+        identifiedBanner = `
+            <div class="piano-identify-banner">
+                <div>
+                    <div style="font-size:0.78rem;text-transform:uppercase;font-weight:700;color:var(--primary)">🔍 Modo Identificador de Teclas Activo</div>
+                    <div style="font-size:0.95rem;margin-top:3px">
+                        ${pianoState.identifyMidis.length === 0
+                            ? 'Tocá 2, 3 o 4 teclas en el piano de abajo (por ejemplo, copiando un tutorial de YouTube) y te digo qué acorde es.'
+                            : `Teclas marcadas: <b>${esc(pressedList)}</b> → ${match
+                                ? `<span class="piano-id-result">✨ Es <b>${esc(pianoFormatChordSymbol({ rootPc: match.rootPc, preferFlat: false, quality: match.quality, typeObj: match.typeObj, bassPc: match.bassPc, bassFlat: false }, 0, 'dual'))}</b> (${esc(match.typeObj.label)}${match.isInversion ? ' invertido' : ''})</span>`
+                                : '<span style="color:var(--text-muted)">Seguí agregando o cambiando teclas para formar un acorde conocido...</span>'}`
+                        }
+                    </div>
+                </div>
+                <div style="display:flex;gap:6px">
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="pianoPlayMidis(pianoState.identifyMidis, false)">🔊 Sonar</button>
+                    <button type="button" class="btn btn-ghost btn-sm" onclick="clearPianoIdentifyMidis()">Limpiar</button>
+                    <button type="button" class="btn btn-primary btn-sm" onclick="togglePianoIdentifyMode()">Salir de identificar</button>
+                </div>
+            </div>
+        `;
+    }
+
+    return `
+        <div class="card" style="margin-bottom:16px">
+            <div class="piano-explorer-top">
+                <div>
+                    <div class="piano-section-kicker">1. ELEGÍ LA NOTA RAÍZ</div>
+                    <div class="piano-root-grid">
+                        ${PIANO_NOTES.map(n => `
+                            <button type="button"
+                                class="piano-root-btn ${n.black ? 'is-black-note' : ''} ${!pianoState.identifyMode && pianoState.rootPc === n.pc ? 'active' : ''}"
+                                onclick="selectPianoExplorerRoot(${n.pc})">
+                                <span class="piano-root-es">${n.es}</span>
+                                <span class="piano-root-en">${n.en}${n.black ? ' / ' + n.enFlat : ''}</span>
+                            </button>
+                        `).join('')}
+                    </div>
+                </div>
+
+                <div>
+                    <div class="piano-section-kicker">2. TIPO DE ACORDE</div>
+                    <div class="piano-quality-grid">
+                        ${PIANO_CHORD_TYPES.map(ct => `
+                            <button type="button"
+                                class="piano-qual-btn ${!pianoState.identifyMode && pianoState.chordType === ct.id ? 'active' : ''}"
+                                onclick="selectPianoExplorerQuality('${ct.id}')">
+                                ${esc(ct.label)}
+                            </button>
+                        `).join('')}
+                    </div>
+                </div>
+            </div>
+
+            <div class="piano-explorer-controls-row">
+                <div class="piano-seg-group">
+                    <span class="piano-tool-lbl" style="padding-left:6px">Manos:</span>
+                    <button type="button" class="piano-seg-btn ${pianoState.handMode === 'both' ? 'active' : ''}" onclick="setPianoExplorerHand('both')">🙌 Ambas (Bajo MI + Acorde MD)</button>
+                    <button type="button" class="piano-seg-btn ${pianoState.handMode === 'right' ? 'active' : ''}" onclick="setPianoExplorerHand('right')">✋ Solo Derecha</button>
+                    <button type="button" class="piano-seg-btn ${pianoState.handMode === 'left' ? 'active' : ''}" onclick="setPianoExplorerHand('left')">🤚 Solo Izquierda</button>
+                </div>
+
+                <div class="piano-seg-group">
+                    <span class="piano-tool-lbl" style="padding-left:6px">Inversión:</span>
+                    ${Array.from({ length: v.maxInversions }, (_, idx) => `
+                        <button type="button" class="piano-seg-btn ${v.inversion === idx ? 'active' : ''}" onclick="selectPianoExplorerInversion(${idx})">
+                            ${invNames[idx] || ('Inv. ' + idx)}
+                        </button>
+                    `).join('')}
+                </div>
+
+                <div style="display:flex;align-items:center;gap:8px;margin-left:auto;flex-wrap:wrap">
+                    <label style="font-size:0.78rem;color:var(--text-muted);display:flex;align-items:center;gap:5px">
+                        Bajo / Slash:
+                        <select class="piano-mini-select" onchange="selectPianoSlashBass(this.value)">
+                            <option value="" ${pianoState.slashBassPc === null ? 'selected' : ''}>Normal (Raíz)</option>
+                            ${PIANO_NOTES.map(n => `<option value="${n.pc}" ${pianoState.slashBassPc === n.pc ? 'selected' : ''}>/${n.es} (/${n.en})</option>`).join('')}
+                        </select>
+                    </label>
+                    <button type="button" class="piano-seg-btn is-toggle ${pianoState.sustain ? 'active' : ''}" onclick="togglePianoSustain()">
+                        🦶 Pedal Sustain: ${pianoState.sustain ? 'ON' : 'OFF'}
+                    </button>
+                    <button type="button" class="piano-seg-btn is-toggle ${pianoState.identifyMode ? 'active' : ''}" onclick="togglePianoIdentifyMode()">
+                        🔍 ¿Qué acorde es?
+                    </button>
+                </div>
+            </div>
+
+            ${identifiedBanner}
+
+            ${!pianoState.identifyMode ? `
+                <div class="piano-chord-hero">
+                    <div>
+                        <div class="piano-chord-hero-name">${esc(chordTitleDual)}</div>
+                        <div class="piano-chord-hero-notes">Teclas: <b>${esc(chordNotesNames)}</b></div>
+                        <div class="piano-chord-hero-desc">${esc(v.typeObj.desc)}</div>
+                    </div>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap">
+                        <button type="button" class="btn btn-primary" onclick="pianoPlayCurrentExplorerChord(false)">🔊 Escuchar Acorde</button>
+                        <button type="button" class="btn btn-secondary" onclick="pianoPlayCurrentExplorerChord(true)">🎶 Arpegiar (1 por 1)</button>
+                    </div>
+                </div>
+            ` : ''}
+
+            ${pianoRenderFullKeyboardHTML(highlightMap)}
+            <div style="font-size:0.75rem;color:var(--text-muted);margin:6px 0 14px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px">
+                <span>● El punto rosa marca el <b>Do Central (Do4 / C4)</b> para ubicarte en tu piano físico.</span>
+                <span>⌨️ También podés tocar con el teclado de tu PC: teclas <b>A S D F G H J K L</b> (blancas) y <b>W E T Y U O P</b> (negras).</span>
+            </div>
+
+            ${!pianoState.identifyMode ? pianoRenderHandsSVG(lhFingerMap, rhFingerMap) : ''}
+        </div>
+
+        <!-- Saved Progressions Bar -->
+        <div class="card">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap">
+                <div>
+                    <div class="piano-section-kicker">PROGRESIONES GUARDADAS PARA PRACTICAR CAMBIOS DE DEDOS</div>
+                    <div style="font-size:0.82rem;color:var(--text-muted)">Tocá cada acorde en orden o dale a "▶ Reproducir secuencia" para entrenar el oído y el salto de manos.</div>
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="openPianoProgressionModal()">+ Guardar progresión</button>
+            </div>
+            <div class="piano-prog-grid">
+                ${pianoState.progressions.map(pr => {
+                    const tokens = (pr.chords_text || '').split(/[\s,\-\|→]+/).filter(Boolean);
+                    return `
+                        <div class="piano-prog-card">
+                            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+                                <div>
+                                    <div style="font-weight:700;font-size:0.92rem">${esc(pr.name)}</div>
+                                    ${pr.notes ? `<div style="font-size:0.77rem;color:var(--text-muted)">${esc(pr.notes)}</div>` : ''}
+                                </div>
+                                <div style="display:flex;gap:4px">
+                                    <button type="button" class="btn btn-secondary btn-sm" style="padding:4px 10px" onclick="pianoPlayProgressionSequence('${esc(pr.chords_text)}')">▶ Sonar</button>
+                                    <button type="button" class="btn btn-ghost btn-sm" style="padding:4px 7px;color:#ef4444" onclick="deletePianoProgressionUI(${pr.id})">×</button>
+                                </div>
+                            </div>
+                            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">
+                                ${tokens.map(tok => {
+                                    const p = pianoParseChord(tok);
+                                    if (!p) return `<span class="tag">${esc(tok)}</span>`;
+                                    const disp = pianoFormatChordSymbol(p, 0, pianoState.notation);
+                                    return `<button type="button" class="piano-inline-chord is-pill" onclick="pianoLoadChordIntoExplorer(${p.rootPc}, '${p.quality}', ${p.bassPc !== null ? p.bassPc : 'null'})">${esc(disp)}</button>`;
+                                }).join('<span style="color:var(--text-muted);align-self:center">→</span>')}
+                            </div>
+                        </div>
+                    `;
+                }).join('')}
+            </div>
+        </div>
+    `;
+}
+
+// ===================== TAB 3: TRANSLATOR & VISUAL KEYBOARD CHEAT SHEET =====================
+function pianoRenderGuideTranslatorTab() {
+    const rawIn = pianoState.translatorInput || '';
+    const toEs = pianoUniversalTranslateText(rawIn, 'es');
+    const toEn = pianoUniversalTranslateText(rawIn, 'en');
+
+    return `
+        <div class="two-col" style="margin-bottom:18px">
+            <div class="card">
+                <div class="piano-section-kicker">TRADUCTOR INSTANTÁNEO CIFRADO (C-D-E) ↔ DO-RE-MI</div>
+                <p style="font-size:0.83rem;color:var(--text-muted);margin:4px 0 12px">
+                    Pegá notas o acordes copiados de un comentario de YouTube, CifraClub o tutorial en inglés (ej. <code>G# A G# | F#m E A</code>) y traducilos al instante sin adivinar.
+                </p>
+                <textarea class="form-control" rows="3" placeholder="Pegá acá notas o acordes: ej. C G Am F  o  G# - A - F# - E"
+                          oninput="onPianoTranslatorInput(this.value)">${esc(rawIn)}</textarea>
+                <div style="margin-top:12px;display:flex;flex-direction:column;gap:10px">
+                    <div class="piano-trans-box">
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+                            <span style="font-size:0.74rem;font-weight:700;text-transform:uppercase;color:var(--primary)">En Do - Re - Mi</span>
+                            <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 8px;font-size:0.74rem" onclick="pianoPlayPhraseText(pianoState.translatorInput, 0)">▶ Escuchar notas</button>
+                        </div>
+                        <div id="pianoTransOutEs" style="font-family:monospace;font-size:0.95rem;font-weight:600;white-space:pre-wrap">${esc(toEs)}</div>
+                    </div>
+                    <div class="piano-trans-box">
+                        <div style="font-size:0.74rem;font-weight:700;text-transform:uppercase;color:var(--text-muted);margin-bottom:4px">En Cifrado Americano (CifraClub)</div>
+                        <div id="pianoTransOutEn" style="font-family:monospace;font-size:0.95rem;white-space:pre-wrap">${esc(toEn)}</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="piano-section-kicker">TABLA DE EQUIVALENCIAS RÁPIDA</div>
+                <p style="font-size:0.83rem;color:var(--text-muted);margin:4px 0 10px">
+                    En CifraClub y tutoriales internacionales cada letra representa una nota blanca. Tocá cualquier fila para escucharla.
+                </p>
+                <div class="piano-equiv-grid">
+                    ${[0, 2, 4, 5, 7, 9, 11].map(pc => {
+                        const n = PIANO_NOTES[pc];
+                        return `
+                            <button type="button" class="piano-equiv-chip" onclick="pianoPlayNote(${60 + pc})">
+                                <span class="piano-equiv-en">${n.en}</span>
+                                <span style="color:var(--text-muted)">=</span>
+                                <span class="piano-equiv-es">${n.es}</span>
+                            </button>
+                        `;
+                    }).join('')}
+                </div>
+                <div style="margin-top:14px;display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:0.82rem">
+                    <div class="piano-cheat-mini">
+                        <b># (Sostenido)</b><br>
+                        Es siempre la tecla (casi siempre negra) pegada inmediatamente a la <b>derecha</b>.<br>
+                        <span style="color:var(--text-muted)">Ej: <code>Fa# (F#)</code> = negra a la derecha de Fa.</span>
+                    </div>
+                    <div class="piano-cheat-mini">
+                        <b>b (Bemol)</b><br>
+                        Es siempre la tecla pegada inmediatamente a la <b>izquierda</b>.<br>
+                        <span style="color:var(--text-muted)">Ej: <code>Sib (Bb)</code> = negra a la izquierda de Si.</span>
+                    </div>
+                    <div class="piano-cheat-mini">
+                        <b>Letra sola vs "m"</b><br>
+                        <code>A</code> sola = <b>La Mayor</b>.<br>
+                        <code>Am</code> con m minúscula = <b>La menor</b>.
+                    </div>
+                    <div class="piano-cheat-mini">
+                        <b>Barra "/" (ej. D/F#)</b><br>
+                        Tocar el acorde de la izquierda (<code>Re</code>) con mano derecha y la nota tras la barra (<code>Fa#</code>) en el bajo con la izquierda.
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="three-col">
+            <div class="card">
+                <div class="piano-section-kicker">📍 UBICARTE EN 5 SEGUNDOS</div>
+                <p style="font-size:0.85rem;line-height:1.55;margin-top:6px">
+                    Mirá las <b>teclas negras</b>: están agrupadas alternando bloques de <b>2 negras</b> y de <b>3 negras</b> en todo el piano.<br><br>
+                    • <b>Do (C)</b> es siempre la tecla blanca justo a la <b>izquierda del grupo de 2 negras</b>.<br>
+                    • <b>Fa (F)</b> es siempre la tecla blanca justo a la <b>izquierda del grupo de 3 negras</b>.
+                </p>
+            </div>
+            <div class="card">
+                <div class="piano-section-kicker">🖐️ NUMERACIÓN DE DEDOS (1 AL 5)</div>
+                <p style="font-size:0.85rem;line-height:1.55;margin-top:6px">
+                    En piano las dos manos son espejo desde los pulgares hacia afuera:<br><br>
+                    • <b>1</b> = Pulgar · <b>2</b> = Índice · <b>3</b> = Medio · <b>4</b> = Anular · <b>5</b> = Meñique.<br>
+                    • Acorde básico en <b>Derecha</b>: <code>1 - 3 - 5</code>.<br>
+                    • Acorde básico en <b>Izquierda</b>: <code>5 - 3 - 1</code>.
+                </p>
+            </div>
+            <div class="card">
+                <div class="piano-section-kicker">🔄 ¿PARA QUÉ SIRVEN LAS INVERSIONES?</div>
+                <p style="font-size:0.85rem;line-height:1.55;margin-top:6px">
+                    Un acorde sigue siendo el mismo aunque cambies el orden de sus 3 notas (ej. <code>La-Do#-Mi</code> o <code>Do#-Mi-La</code>).<br><br>
+                    Usar <b>1ª o 2ª inversión</b> te evita saltar toda la mano de punta a punta entre un acorde y el siguiente.
+                </p>
+            </div>
+        </div>
+    `;
+}
+
+function pianoUniversalTranslateText(text, targetLang = 'es') {
+    if (!text) return '';
+    return text.split(/(\s+|\||—|–|→|,)/).map(tok => {
+        if (!tok || /^\s+$/.test(tok)) return tok;
+        const singlePc = pianoParseSingleNoteToken(tok);
+        if (singlePc !== null && tok[0] === tok[0].toUpperCase()) {
+            return PIANO_NOTES[singlePc][targetLang];
+        }
+        const ch = pianoParseChord(tok);
+        if (ch) {
+            return pianoFormatChordSymbol(ch, 0, targetLang);
+        }
+        return tok;
+    }).join('');
+}
+
+// ===================== INTERACTION HANDLERS =====================
+function switchPianoSubTab(sub) {
+    pianoState.subTab = sub;
+    pianoPaintWorkspace();
+}
+
+function setPianoNotation(mode) {
+    pianoState.notation = mode;
+    localStorage.setItem('nicole_piano_notation', mode);
+    pianoPaintWorkspace();
+}
+
+function setPianoDiagramHand(hand) {
+    pianoState.diagramHand = hand;
+    localStorage.setItem('nicole_piano_diag_hand', hand);
+    pianoPaintWorkspace();
+}
+
+function togglePianoEasyLeft() {
+    pianoState.easyLeftMode = !pianoState.easyLeftMode;
+    localStorage.setItem('nicole_piano_easy_left', pianoState.easyLeftMode ? '1' : '0');
+    pianoPaintWorkspace();
+}
+
+function togglePianoInspectorOpen() {
+    pianoState.inspectorOpen = !pianoState.inspectorOpen;
+    pianoPaintWorkspace();
+}
+
+function selectPianoSong(id) {
+    pianoState.selectedSongId = id;
+    pianoState.liveTranspose = null;
+    pianoState.inversion = 0;
+    const song = pianoState.songs.find(s => s.id === id);
+    if (song) {
+        const chords = pianoExtractUniqueChordsFromSong(song, song.transpose_semitones || 0);
+        if (chords.length > 0) {
+            pianoState.inspectorChordStr = pianoFormatChordSymbol(chords[0], 0, 'en');
+        }
+    }
+    pianoPaintWorkspace();
+}
+
+function setPianoSongFilter(f) {
+    pianoState.songFilter = f;
+    pianoPaintWorkspace();
+}
+
+function onPianoSongSearch(val) {
+    pianoState.songSearch = val;
+    pianoPaintWorkspace();
+}
+
+function shiftPianoSongTranspose(songId, delta) {
+    const song = pianoState.songs.find(s => s.id === songId);
+    if (!song) return;
+    const cur = pianoState.liveTranspose !== null ? pianoState.liveTranspose : (song.transpose_semitones || 0);
+    let next = cur + delta;
+    if (next > 6) next -= 12;
+    if (next < -6) next += 12;
+    pianoState.liveTranspose = next;
+    pianoPaintWorkspace();
+}
+
+function resetPianoSongTranspose(songId) {
+    pianoState.liveTranspose = 0;
+    pianoPaintWorkspace();
+}
+
+async function savePianoSongTranspose(songId, semitones) {
+    const res = await api(eel.update_piano_song_transpose, songId, semitones);
+    if (res && res.ok) {
+        const s = pianoState.songs.find(x => x.id === songId);
+        if (s) s.transpose_semitones = res.transpose_semitones;
+        pianoState.liveTranspose = null;
+        showToast('Tono guardado en la canción');
+        pianoPaintWorkspace();
+    }
+}
+
+function pianoInspectAndPlayChord(chordStr, arpeggio = false) {
+    const parsed = pianoParseChord(chordStr);
+    if (!parsed) return;
+    const prevStr = pianoState.inspectorChordStr;
+    pianoState.inspectorChordStr = pianoFormatChordSymbol(parsed, 0, 'en');
+    if (prevStr !== pianoState.inspectorChordStr) {
+        pianoState.inversion = 0;
+    }
+    pianoState.inspectorOpen = true;
+    const v = pianoBuildChordVoicing(parsed.rootPc, parsed.quality, pianoState.inversion, parsed.bassPc);
+    let midis = [];
+    if (pianoState.diagramHand === 'left') {
+        midis = pianoState.easyLeftMode ? [v.bassMidi] : v.lhMidis;
+    } else {
+        midis = [v.bassMidi, ...v.rhMidis];
+    }
+    pianoPaintWorkspace();
+    pianoPlayMidis(midis, arpeggio);
+}
+
+function setPianoInspectorInversion(inv, chordStr) {
+    pianoState.inversion = inv;
+    pianoInspectAndPlayChord(chordStr, false);
+}
+
+function pianoPlaySectionRH(songId, secIdx) {
+    const song = pianoState.songs.find(s => s.id === songId);
+    if (!song || !Array.isArray(song.sections) || !song.sections[secIdx]) return;
+    const semitones = pianoState.liveTranspose !== null ? pianoState.liveTranspose : (song.transpose_semitones || 0);
+    pianoPlayPhraseText(song.sections[secIdx].right_hand || '', semitones);
+}
+
+function pianoOnKeyPress(midi, ev) {
+    if (ev && ev.type === 'touchstart') {
+        ev.preventDefault();
+    }
+    pianoPlayNote(midi, 0, null, 0.27);
+    if (pianoState.subTab === 'chords' && pianoState.identifyMode) {
+        const idx = pianoState.identifyMidis.indexOf(midi);
+        if (idx >= 0) pianoState.identifyMidis.splice(idx, 1);
+        else pianoState.identifyMidis.push(midi);
+        pianoPaintWorkspace();
+    }
+}
+
+function selectPianoExplorerRoot(pc) {
+    pianoState.identifyMode = false;
+    pianoState.rootPc = pc;
+    pianoState.inversion = 0;
+    pianoPaintWorkspace();
+    pianoPlayCurrentExplorerChord(false);
+}
+
+function selectPianoExplorerQuality(qId) {
+    pianoState.identifyMode = false;
+    pianoState.chordType = qId;
+    pianoState.inversion = 0;
+    pianoPaintWorkspace();
+    pianoPlayCurrentExplorerChord(false);
+}
+
+function selectPianoExplorerInversion(inv) {
+    pianoState.identifyMode = false;
+    pianoState.inversion = inv;
+    pianoPaintWorkspace();
+    pianoPlayCurrentExplorerChord(false);
+}
+
+function setPianoExplorerHand(h) {
+    pianoState.handMode = h;
+    localStorage.setItem('nicole_piano_hand', h);
+    pianoPaintWorkspace();
+    pianoPlayCurrentExplorerChord(false);
+}
+
+function selectPianoSlashBass(val) {
+    pianoState.slashBassPc = (val === '' || val === null) ? null : parseInt(val);
+    pianoPaintWorkspace();
+    pianoPlayCurrentExplorerChord(false);
+}
+
+function togglePianoSustain() {
+    pianoState.sustain = !pianoState.sustain;
+    pianoPaintWorkspace();
+}
+
+function togglePianoIdentifyMode() {
+    pianoState.identifyMode = !pianoState.identifyMode;
+    pianoState.identifyMidis = [];
+    pianoPaintWorkspace();
+}
+
+function clearPianoIdentifyMidis() {
+    pianoState.identifyMidis = [];
+    pianoPaintWorkspace();
+}
+
+function pianoLoadChordIntoExplorer(rootPc, qualityId, bassPc = null) {
+    pianoState.identifyMode = false;
+    pianoState.rootPc = rootPc;
+    pianoState.chordType = qualityId;
+    pianoState.slashBassPc = bassPc;
+    pianoState.inversion = 0;
+    pianoPaintWorkspace();
+    pianoPlayCurrentExplorerChord(false);
+}
+
+function pianoPlayProgressionSequence(chordsText) {
+    const tokens = (chordsText || '').split(/[\s,\-\|→]+/).filter(Boolean);
+    const parsedList = tokens.map(pianoParseChord).filter(Boolean);
+    parsedList.forEach((p, idx) => {
+        const v = pianoBuildChordVoicing(p.rootPc, p.quality, 0, p.bassPc);
+        const midis = [v.bassMidi, ...v.rhMidis];
+        setTimeout(() => {
+            if (state.view !== 'personal' || state.personalTab !== 'piano') return;
+            if (pianoState.subTab === 'chords') {
+                pianoState.rootPc = p.rootPc;
+                pianoState.chordType = p.quality;
+                pianoState.slashBassPc = p.bassPc;
+                pianoState.inversion = 0;
+                pianoPaintWorkspace();
+            }
+            pianoPlayMidis(midis, false);
+        }, idx * 950);
+    });
+}
+
+function onPianoTranslatorInput(val) {
+    pianoState.translatorInput = val;
+    const outEs = document.getElementById('pianoTransOutEs');
+    const outEn = document.getElementById('pianoTransOutEn');
+    if (outEs) outEs.textContent = pianoUniversalTranslateText(val, 'es');
+    if (outEn) outEn.textContent = pianoUniversalTranslateText(val, 'en');
+}
+
+// ===================== METRONOME & AUTO-SCROLL =====================
+function pianoPlayMetroClick(isAccent = false) {
+    const ctx = pianoGetAudioCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(isAccent ? 1050 : 720, now);
+    osc.frequency.exponentialRampToValueAtTime(isAccent ? 420 : 310, now + 0.045);
+    g.gain.setValueAtTime(isAccent ? 0.28 : 0.15, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+    osc.connect(g);
+    g.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.055);
+}
+
+function pianoRestartMetroInterval() {
+    if (pianoState.metroTimer) clearInterval(pianoState.metroTimer);
+    const intervalMs = Math.round(60000 / Math.max(35, Math.min(240, pianoState.metroBpm)));
+    const tick = () => {
+        if (state.view !== 'personal' || state.personalTab !== 'piano' || !pianoState.metroActive) {
+            cleanupPianoResources();
+            return;
+        }
+        pianoState.metroCurrentBeat = (pianoState.metroCurrentBeat % pianoState.metroBeats) + 1;
+        pianoPlayMetroClick(pianoState.metroCurrentBeat === 1);
+        const dotsWrap = document.getElementById('pianoMetroDots');
+        if (dotsWrap) {
+            dotsWrap.querySelectorAll('.piano-metro-dot').forEach(d => {
+                d.classList.toggle('is-lit', parseInt(d.dataset.beat) === pianoState.metroCurrentBeat);
+            });
+        }
+    };
+    tick();
+    pianoState.metroTimer = setInterval(tick, intervalMs);
+}
+
+function togglePianoMetronome(defaultBpm = 84, beats = 4) {
+    if (pianoState.metroActive) {
+        if (pianoState.metroTimer) clearInterval(pianoState.metroTimer);
+        pianoState.metroTimer = null;
+        pianoState.metroActive = false;
+        pianoState.metroCurrentBeat = 0;
+        pianoPaintWorkspace();
+    } else {
+        pianoState.metroActive = true;
+        pianoState.metroBpm = defaultBpm || 84;
+        pianoState.metroBeats = beats || 4;
+        pianoState.metroCurrentBeat = 0;
+        pianoPaintWorkspace();
+        pianoRestartMetroInterval();
+    }
+}
+
+function adjustPianoMetroBpm(delta) {
+    pianoState.metroBpm = Math.max(40, Math.min(220, pianoState.metroBpm + delta));
+    pianoPaintWorkspace();
+    if (pianoState.metroActive) pianoRestartMetroInterval();
+}
+
+function togglePianoAutoScroll() {
+    if (pianoState.autoScrollActive) {
+        clearInterval(pianoState.autoScrollTimer);
+        pianoState.autoScrollTimer = null;
+        pianoState.autoScrollActive = false;
+    } else {
+        pianoState.autoScrollActive = true;
+        pianoStartAutoScrollTimer();
+    }
+    pianoPaintWorkspace();
+}
+
+function setPianoAutoScrollSpeed(val) {
+    pianoState.autoScrollSpeed = parseInt(val) || 1;
+    if (pianoState.autoScrollActive) pianoStartAutoScrollTimer();
+}
+
+function pianoStartAutoScrollTimer() {
+    if (pianoState.autoScrollTimer) clearInterval(pianoState.autoScrollTimer);
+    const delayMap = { 1: 75, 2: 45, 3: 26 };
+    pianoState.autoScrollTimer = setInterval(() => {
+        if (state.view !== 'personal' || state.personalTab !== 'piano' || !pianoState.autoScrollActive) {
+            clearInterval(pianoState.autoScrollTimer);
+            pianoState.autoScrollTimer = null;
+            return;
+        }
+        window.scrollBy(0, 1);
+    }, delayMap[pianoState.autoScrollSpeed] || 50);
+}
+
+// ===================== COMPUTER KEYBOARD BINDING =====================
+function pianoBindComputerKeyboard() {
+    document.addEventListener('keydown', (e) => {
+        if (state.view !== 'personal' || state.personalTab !== 'piano') return;
+        if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+        const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable)) return;
+        const midi = PIANO_KB_SHORTCUTS[e.key.toLowerCase()];
+        if (midi) {
+            pianoPlayNote(midi, 0, null, 0.25);
+        }
+    });
+}
+
+// ===================== SONG CRUD MODALS & ACTIONS =====================
+async function togglePianoSongFav(songId) {
+    const res = await api(eel.toggle_favorite_piano_song, songId);
+    if (res && res.ok) {
+        const content = document.getElementById('personalContent');
+        await renderPersonalPiano(content);
+    }
+}
+
+async function logPianoPracticeUI(songId) {
+    const res = await api(eel.log_piano_song_practice, songId);
+    if (res && res.ok) {
+        showToast('🎹 ¡Sesión de práctica registrada!');
+        const content = document.getElementById('personalContent');
+        await renderPersonalPiano(content);
+    }
+}
+
+async function deletePianoSongUI(songId) {
+    if (!confirm('¿Eliminar esta canción de tu cancionero?')) return;
+    const res = await api(eel.delete_piano_song, songId);
+    if (res && res.ok) {
+        if (pianoState.selectedSongId === songId) pianoState.selectedSongId = null;
+        showToast('Canción eliminada');
+        const content = document.getElementById('personalContent');
+        await renderPersonalPiano(content);
+    }
+}
+
+let __editingSongSections = [];
+
+function openPianoSongModal(songId = null) {
+    const song = songId ? pianoState.songs.find(s => s.id === songId) : null;
+    __editingSongSections = (song && Array.isArray(song.sections) && song.sections.length)
+        ? song.sections.map(s => ({ ...s }))
+        : [];
+
+    const html = `
+        <div class="form-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+            <div class="form-group">
+                <label>Título de la canción *</label>
+                <input type="text" id="pSongTitle" class="form-control" placeholder="Ej. In The Pool / Merry-Go-Round of Life" value="${esc(song ? song.title : '')}">
+            </div>
+            <div class="form-group">
+                <label>Artista / Anime / Obra</label>
+                <input type="text" id="pSongArtist" class="form-control" placeholder="Ej. Kensuke Ushio" value="${esc(song ? song.artist : '')}">
+            </div>
+            <div class="form-group">
+                <label>Tono principal (ej. A, Am, C, Fa#m)</label>
+                <input type="text" id="pSongKey" class="form-control" placeholder="Ej. A o Am" value="${esc(song ? song.musical_key : 'C')}">
+            </div>
+            <div class="form-group" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+                <div>
+                    <label>Compás</label>
+                    <select id="pSongTimeSig" class="form-control">
+                        ${['4/4', '3/4', '6/8', '2/4'].map(ts => `<option value="${ts}" ${(song && song.time_signature === ts) ? 'selected' : ''}>${ts}${ts === '3/4' ? ' (Vals)' : ''}</option>`).join('')}
+                    </select>
+                </div>
+                <div>
+                    <label>BPM</label>
+                    <input type="number" id="pSongBpm" class="form-control" min="35" max="240" value="${song ? (song.bpm || 90) : 90}">
+                </div>
+            </div>
+            <div class="form-group">
+                <label>Estado</label>
+                <select id="pSongStatus" class="form-control">
+                    <option value="learning" ${(!song || song.status === 'learning') ? 'selected' : ''}>🎹 Aprendiendo ahora</option>
+                    <option value="wishlist" ${(song && song.status === 'wishlist') ? 'selected' : ''}>📌 Por sacar / Lista de deseos</option>
+                    <option value="mastered" ${(song && song.status === 'mastered') ? 'selected' : ''}>✨ Dominada</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Link a Tutorial YouTube (opcional)</label>
+                <input type="url" id="pSongYoutube" class="form-control" placeholder="https://www.youtube.com/watch?v=..." value="${esc(song ? song.youtube_url : '')}">
+            </div>
+        </div>
+
+        <div class="form-group" style="margin-top:10px">
+            <label>Acordes principales (separados por coma, ej: <code>A, F#m, E</code> o <code>Lam, Fa, Do, Sol</code>)</label>
+            <input type="text" id="pSongChords" class="form-control" placeholder="También se detectan solos si pegás letra de CifraClub abajo" value="${esc(song ? song.chords_summary : '')}">
+        </div>
+
+        <div class="form-group" style="margin-top:10px">
+            <label>Letra + Acordes estilo CifraClub (podés copiar y pegar directo desde CifraClub)</label>
+            <textarea id="pSongCifra" class="form-control" rows="6" style="font-family:monospace;font-size:0.84rem"
+                placeholder="Ejemplo:\n[Intro]\nA                 F#m\n  Letra o notas de la línea...\n             E\n  Siguiente frase...">${esc(song ? song.cifra_content : '')}</textarea>
+        </div>
+
+        <div style="margin-top:12px;border-top:1px solid var(--border-light);padding-top:12px">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+                <label style="margin:0;font-weight:700;font-size:0.84rem">Partes paso a paso (Mano Derecha + Mano Izquierda opcional)</label>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="addPianoModalSectionRow()">+ Agregar Parte</button>
+            </div>
+            <div id="pSongSectionsWrap" style="display:flex;flex-direction:column;gap:8px"></div>
+        </div>
+
+        <div class="form-group" style="margin-top:12px">
+            <label>Notas / Dónde ubicar las manos / Pedal</label>
+            <textarea id="pSongNotes" class="form-control" rows="2" placeholder="Ej. Empezar una octava arriba del Do central, tocar suave con pedal...">${esc(song ? song.notes : '')}</textarea>
+        </div>
+    `;
+
+    openModal(song ? '✏️ Editar Canción de Piano' : '🎹 Nueva Canción para Piano', html);
+    const modalEl = document.getElementById('modal');
+    if (modalEl) modalEl.style.maxWidth = '780px';
+    renderPianoModalSections();
+
+    const saveBtn = document.getElementById('modalSave');
+    saveBtn.textContent = song ? 'Guardar Cambios' : 'Guardar Canción';
+    saveBtn.onclick = async () => {
+        syncPianoModalSectionsFromDOM();
+        const title = document.getElementById('pSongTitle').value.trim();
+        if (!title) {
+            showToast('Escribí el título de la canción');
+            return;
+        }
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'Guardando...';
+        try {
+            const payload = {
+                id: song ? song.id : null,
+                title,
+                artist: document.getElementById('pSongArtist').value.trim(),
+                musical_key: document.getElementById('pSongKey').value.trim() || 'C',
+                transpose_semitones: song ? (song.transpose_semitones || 0) : 0,
+                time_signature: document.getElementById('pSongTimeSig').value,
+                bpm: parseInt(document.getElementById('pSongBpm').value) || 90,
+                status: document.getElementById('pSongStatus').value,
+                youtube_url: document.getElementById('pSongYoutube').value.trim(),
+                chords_summary: document.getElementById('pSongChords').value.trim(),
+                cifra_content: document.getElementById('pSongCifra').value,
+                sections: __editingSongSections,
+                notes: document.getElementById('pSongNotes').value.trim(),
+                is_favorite: song ? song.is_favorite : 0,
+            };
+            const res = await api(eel.save_piano_song, payload);
+            if (res && res.ok) {
+                pianoState.selectedSongId = res.id;
+                pianoState.liveTranspose = null;
+                closeModal();
+                if (modalEl) modalEl.style.maxWidth = '';
+                showToast('Canción guardada en tu repertorio');
+                const content = document.getElementById('personalContent');
+                await renderPersonalPiano(content);
+            } else {
+                showToast('Error: ' + ((res && res.error) || 'No se pudo guardar'));
+            }
+        } finally {
+            saveBtn.disabled = false;
+            saveBtn.textContent = 'Guardar';
+        }
+    };
+}
+
+function syncPianoModalSectionsFromDOM() {
+    const wrap = document.getElementById('pSongSectionsWrap');
+    if (!wrap) return;
+    const rows = wrap.querySelectorAll('.piano-modal-sec-row');
+    __editingSongSections = Array.from(rows).map(r => ({
+        name: r.querySelector('.p-sec-name').value.trim(),
+        right_hand: r.querySelector('.p-sec-rh').value.trim(),
+        left_hand: r.querySelector('.p-sec-lh').value.trim(),
+        left_easy: r.querySelector('.p-sec-le').value.trim(),
+        sync_tip: r.querySelector('.p-sec-tip').value.trim(),
+    }));
+}
+
+function renderPianoModalSections() {
+    const wrap = document.getElementById('pSongSectionsWrap');
+    if (!wrap) return;
+    if (!__editingSongSections.length) {
+        wrap.innerHTML = `<div style="font-size:0.79rem;color:var(--text-muted);padding:6px 0">Sin partes estructuradas (podés usar solo el cifrado arriba, o agregar partes tipo "Parte 1: Mano Derecha / Mano Izquierda").</div>`;
+        return;
+    }
+    wrap.innerHTML = __editingSongSections.map((s, idx) => `
+        <div class="piano-modal-sec-row" style="background:var(--bg);padding:10px 12px;border-radius:12px;border:1px solid var(--border)">
+            <div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:6px">
+                <input type="text" class="form-control p-sec-name" style="font-weight:600;max-width:220px" placeholder="Nombre (ej. Parte 1 / Intro)" value="${esc(s.name || '')}">
+                <button type="button" class="btn btn-ghost btn-sm" style="color:#ef4444" onclick="removePianoModalSectionRow(${idx})">Quitar</button>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px">
+                <input type="text" class="form-control p-sec-rh" placeholder="✋ Mano Derecha (ej. Sol# - La - Sol#)" value="${esc(s.right_hand || '')}">
+                <input type="text" class="form-control p-sec-lh" placeholder="🤚 Acordes Mano Izq. (ej. A, F#m)" value="${esc(s.left_hand || '')}">
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1.5fr;gap:8px">
+                <input type="text" class="form-control p-sec-le" placeholder="☝️ Izq. fácil 1 nota (ej. La → Fa#)" value="${esc(s.left_easy || '')}">
+                <input type="text" class="form-control p-sec-tip" placeholder="🔗 Cómo juntarlas (ej. Primer Sol# cae con La)" value="${esc(s.sync_tip || '')}">
+            </div>
+        </div>
+    `).join('');
+}
+
+function addPianoModalSectionRow() {
+    syncPianoModalSectionsFromDOM();
+    __editingSongSections.push({
+        name: `Parte ${__editingSongSections.length + 1}`,
+        right_hand: '',
+        left_hand: '',
+        left_easy: '',
+        sync_tip: ''
+    });
+    renderPianoModalSections();
+}
+
+function removePianoModalSectionRow(idx) {
+    syncPianoModalSectionsFromDOM();
+    __editingSongSections.splice(idx, 1);
+    renderPianoModalSections();
+}
+
+function openPianoProgressionModal() {
+    const html = `
+        <div class="form-group">
+            <label>Nombre de la progresión *</label>
+            <input type="text" id="pProgName" class="form-control" placeholder="Ej. Estribillo Anime / Mi secuencia favorita">
+        </div>
+        <div class="form-group" style="margin-top:10px">
+            <label>Secuencia de acordes * (en cifrado o Do-Re-Mi)</label>
+            <input type="text" id="pProgChords" class="form-control" placeholder="Ej. Am - F - C - G  o  La - Fa#m - Mi">
+        </div>
+        <div class="form-group" style="margin-top:10px">
+            <label>Nota breve (opcional)</label>
+            <input type="text" id="pProgNotes" class="form-control" placeholder="Ej. Ritmo lento 4 tiempos por acorde">
+        </div>
+    `;
+    openModal('🎹 Guardar Progresión de Acordes', html);
+    const saveBtn = document.getElementById('modalSave');
+    saveBtn.textContent = 'Guardar Progresión';
+    saveBtn.onclick = async () => {
+        const name = document.getElementById('pProgName').value.trim();
+        const chords_text = document.getElementById('pProgChords').value.trim();
+        const notes = document.getElementById('pProgNotes').value.trim();
+        if (!name || !chords_text) {
+            showToast('Completá el nombre y los acordes');
+            return;
+        }
+        const res = await api(eel.save_piano_progression, { name, chords_text, notes });
+        if (res && res.ok) {
+            closeModal();
+            showToast('Progresión guardada');
+            const content = document.getElementById('personalContent');
+            await renderPersonalPiano(content);
+        }
+    };
+}
+
+async function deletePianoProgressionUI(id) {
+    if (!confirm('¿Eliminar esta progresión guardada?')) return;
+    await api(eel.delete_piano_progression, id);
+    const content = document.getElementById('personalContent');
+    await renderPersonalPiano(content);
+}
+
+// Expose globals for inline handlers
+window.renderPersonalPiano = renderPersonalPiano;
+window.cleanupPianoResources = cleanupPianoResources;
+window.switchPianoSubTab = switchPianoSubTab;
+window.setPianoNotation = setPianoNotation;
+window.setPianoDiagramHand = setPianoDiagramHand;
+window.togglePianoEasyLeft = togglePianoEasyLeft;
+window.togglePianoInspectorOpen = togglePianoInspectorOpen;
+window.selectPianoSong = selectPianoSong;
+window.setPianoSongFilter = setPianoSongFilter;
+window.onPianoSongSearch = onPianoSongSearch;
+window.shiftPianoSongTranspose = shiftPianoSongTranspose;
+window.resetPianoSongTranspose = resetPianoSongTranspose;
+window.savePianoSongTranspose = savePianoSongTranspose;
+window.pianoInspectAndPlayChord = pianoInspectAndPlayChord;
+window.setPianoInspectorInversion = setPianoInspectorInversion;
+window.pianoPlaySectionRH = pianoPlaySectionRH;
+window.pianoOnKeyPress = pianoOnKeyPress;
+window.selectPianoExplorerRoot = selectPianoExplorerRoot;
+window.selectPianoExplorerQuality = selectPianoExplorerQuality;
+window.selectPianoExplorerInversion = selectPianoExplorerInversion;
+window.setPianoExplorerHand = setPianoExplorerHand;
+window.selectPianoSlashBass = selectPianoSlashBass;
+window.togglePianoSustain = togglePianoSustain;
+window.togglePianoIdentifyMode = togglePianoIdentifyMode;
+window.clearPianoIdentifyMidis = clearPianoIdentifyMidis;
+window.pianoLoadChordIntoExplorer = pianoLoadChordIntoExplorer;
+window.pianoPlayProgressionSequence = pianoPlayProgressionSequence;
+window.pianoPlayCurrentExplorerChord = pianoPlayCurrentExplorerChord;
+window.pianoPlayMidis = pianoPlayMidis;
+window.pianoPlayNote = pianoPlayNote;
+window.pianoPlayPhraseText = pianoPlayPhraseText;
+window.onPianoTranslatorInput = onPianoTranslatorInput;
+window.togglePianoMetronome = togglePianoMetronome;
+window.adjustPianoMetroBpm = adjustPianoMetroBpm;
+window.togglePianoAutoScroll = togglePianoAutoScroll;
+window.setPianoAutoScrollSpeed = setPianoAutoScrollSpeed;
+window.togglePianoSongFav = togglePianoSongFav;
+window.logPianoPracticeUI = logPianoPracticeUI;
+window.deletePianoSongUI = deletePianoSongUI;
+window.openPianoSongModal = openPianoSongModal;
+window.addPianoModalSectionRow = addPianoModalSectionRow;
+window.removePianoModalSectionRow = removePianoModalSectionRow;
+window.openPianoProgressionModal = openPianoProgressionModal;
+window.deletePianoProgressionUI = deletePianoProgressionUI;

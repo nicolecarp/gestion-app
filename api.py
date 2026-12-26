@@ -6946,3 +6946,246 @@ def process_voice_realtime_f0(samples_f32, reset=False):
         except Exception as e:
             return {"ok": False, "error": str(e), "frames": []}
     return {"ok": True, "frames": [], "mode": "client"}
+
+
+# ===================== PIANO & CANCIONERO (PERSONAL) =====================
+
+@eel.expose
+def get_piano_songs():
+    import json
+    conn = get_connection()
+    try:
+        rows = conn.execute("""
+            SELECT * FROM piano_songs
+            ORDER BY is_favorite DESC,
+                     CASE status WHEN 'learning' THEN 0 WHEN 'wishlist' THEN 1 ELSE 2 END ASC,
+                     updated_at DESC, id DESC
+        """).fetchall()
+        result = []
+        for r in rows:
+            d = dict(r)
+            try:
+                d["sections"] = json.loads(d.get("sections_json") or "[]")
+                if not isinstance(d["sections"], list):
+                    d["sections"] = []
+            except Exception:
+                d["sections"] = []
+            result.append(d)
+        return result
+    finally:
+        conn.close()
+
+
+@eel.expose
+def save_piano_song(data):
+    import json
+    conn = get_connection()
+    try:
+        title = (data.get("title") or "").strip()
+        if not title:
+            return {"ok": False, "error": "El título de la canción es obligatorio"}
+        artist = (data.get("artist") or "").strip()
+        musical_key = (data.get("musical_key") or "C").strip() or "C"
+        transpose_semitones = int(data.get("transpose_semitones") or 0)
+        bpm = max(30, min(260, int(data.get("bpm") or 90)))
+        time_signature = (data.get("time_signature") or "4/4").strip() or "4/4"
+        status = (data.get("status") or "learning").strip()
+        if status not in ("wishlist", "learning", "mastered"):
+            status = "learning"
+        difficulty = (data.get("difficulty") or "easy").strip()
+        if difficulty not in ("easy", "medium", "hard"):
+            difficulty = "easy"
+        youtube_url = (data.get("youtube_url") or "").strip()
+        chords_summary = (data.get("chords_summary") or "").strip()
+        cifra_content = data.get("cifra_content") or ""
+        sections = data.get("sections")
+        if not isinstance(sections, list):
+            sections = []
+        clean_sections = []
+        for s in sections:
+            if not isinstance(s, dict):
+                continue
+            s_name = (s.get("name") or "").strip()
+            s_rh = (s.get("right_hand") or "").strip()
+            s_lh = (s.get("left_hand") or "").strip()
+            s_le = (s.get("left_easy") or "").strip()
+            s_tip = (s.get("sync_tip") or "").strip()
+            if s_name or s_rh or s_lh or s_le or s_tip:
+                clean_sections.append({
+                    "name": s_name or f"Parte {len(clean_sections) + 1}",
+                    "right_hand": s_rh,
+                    "left_hand": s_lh,
+                    "left_easy": s_le,
+                    "sync_tip": s_tip,
+                })
+        sections_json = json.dumps(clean_sections, ensure_ascii=False)
+        notes = (data.get("notes") or "").strip()
+        is_favorite = 1 if data.get("is_favorite") else 0
+        now_str = datetime.now(AR_TZ).strftime("%Y-%m-%d %H:%M:%S")
+
+        song_id = data.get("id")
+        if song_id:
+            conn.execute("""
+                UPDATE piano_songs
+                SET title=?, artist=?, musical_key=?, transpose_semitones=?, bpm=?,
+                    time_signature=?, status=?, difficulty=?, youtube_url=?,
+                    chords_summary=?, cifra_content=?, sections_json=?, notes=?,
+                    is_favorite=?, updated_at=?
+                WHERE id=?
+            """, (
+                title, artist, musical_key, transpose_semitones, bpm,
+                time_signature, status, difficulty, youtube_url,
+                chords_summary, cifra_content, sections_json, notes,
+                is_favorite, now_str, int(song_id)
+            ))
+            out_id = int(song_id)
+        else:
+            cur = conn.execute("""
+                INSERT INTO piano_songs (
+                    title, artist, musical_key, transpose_semitones, bpm,
+                    time_signature, status, difficulty, youtube_url,
+                    chords_summary, cifra_content, sections_json, notes,
+                    is_favorite, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                title, artist, musical_key, transpose_semitones, bpm,
+                time_signature, status, difficulty, youtube_url,
+                chords_summary, cifra_content, sections_json, notes,
+                is_favorite, now_str, now_str
+            ))
+            out_id = cur.lastrowid
+        conn.commit()
+        return {"ok": True, "id": out_id}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+    finally:
+        conn.close()
+
+
+@eel.expose
+def delete_piano_song(song_id):
+    conn = get_connection()
+    try:
+        conn.execute("DELETE FROM piano_songs WHERE id=?", (int(song_id),))
+        conn.commit()
+        return {"ok": True}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+    finally:
+        conn.close()
+
+
+@eel.expose
+def toggle_favorite_piano_song(song_id):
+    conn = get_connection()
+    try:
+        row = conn.execute("SELECT is_favorite FROM piano_songs WHERE id=?", (int(song_id),)).fetchone()
+        if not row:
+            return {"ok": False, "error": "Canción no encontrada"}
+        new_val = 0 if row["is_favorite"] else 1
+        conn.execute("UPDATE piano_songs SET is_favorite=? WHERE id=?", (new_val, int(song_id)))
+        conn.commit()
+        return {"ok": True, "is_favorite": bool(new_val)}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+    finally:
+        conn.close()
+
+
+@eel.expose
+def update_piano_song_transpose(song_id, semitones):
+    conn = get_connection()
+    try:
+        st = int(semitones or 0)
+        while st > 6:
+            st -= 12
+        while st < -6:
+            st += 12
+        now_str = datetime.now(AR_TZ).strftime("%Y-%m-%d %H:%M:%S")
+        conn.execute("UPDATE piano_songs SET transpose_semitones=?, updated_at=? WHERE id=?", (st, now_str, int(song_id)))
+        conn.commit()
+        return {"ok": True, "transpose_semitones": st}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+    finally:
+        conn.close()
+
+
+@eel.expose
+def log_piano_song_practice(song_id):
+    conn = get_connection()
+    try:
+        t_str = today()
+        now_str = datetime.now(AR_TZ).strftime("%Y-%m-%d %H:%M:%S")
+        conn.execute("""
+            UPDATE piano_songs
+            SET practice_count = COALESCE(practice_count, 0) + 1,
+                last_practiced = ?,
+                updated_at = ?
+            WHERE id = ?
+        """, (t_str, now_str, int(song_id)))
+        conn.commit()
+        row = conn.execute("SELECT practice_count, last_practiced FROM piano_songs WHERE id=?", (int(song_id),)).fetchone()
+        return {
+            "ok": True,
+            "practice_count": row["practice_count"] if row else 1,
+            "last_practiced": row["last_practiced"] if row else t_str
+        }
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+    finally:
+        conn.close()
+
+
+@eel.expose
+def get_piano_progressions():
+    conn = get_connection()
+    try:
+        rows = conn.execute("SELECT * FROM piano_saved_progressions ORDER BY id ASC").fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+@eel.expose
+def save_piano_progression(data):
+    conn = get_connection()
+    try:
+        name = (data.get("name") or "").strip()
+        chords_text = (data.get("chords_text") or "").strip()
+        notes = (data.get("notes") or "").strip()
+        if not name or not chords_text:
+            return {"ok": False, "error": "Nombre y acordes son obligatorios"}
+        now_str = datetime.now(AR_TZ).strftime("%Y-%m-%d %H:%M:%S")
+        prog_id = data.get("id")
+        if prog_id:
+            conn.execute(
+                "UPDATE piano_saved_progressions SET name=?, chords_text=?, notes=? WHERE id=?",
+                (name, chords_text, notes, int(prog_id))
+            )
+            out_id = int(prog_id)
+        else:
+            cur = conn.execute(
+                "INSERT INTO piano_saved_progressions (name, chords_text, notes, created_at) VALUES (?, ?, ?, ?)",
+                (name, chords_text, notes, now_str)
+            )
+            out_id = cur.lastrowid
+        conn.commit()
+        return {"ok": True, "id": out_id}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+    finally:
+        conn.close()
+
+
+@eel.expose
+def delete_piano_progression(prog_id):
+    conn = get_connection()
+    try:
+        conn.execute("DELETE FROM piano_saved_progressions WHERE id=?", (int(prog_id),))
+        conn.commit()
+        return {"ok": True}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+    finally:
+        conn.close()

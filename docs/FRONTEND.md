@@ -17,6 +17,7 @@ web/
 │   └── style.css          # Estilos unificados, variables CSS de tema y diseño responsivo
 ├── js/
 │   ├── app.js             # Controlador maestro: enrutamiento, estado, renderizado y eventos
+│   ├── piano.js           # Estudio de Piano: cancionero estilo CifraClub, acordes, dedos y síntesis WebAudio
 │   └── curriculum_data.js # Definición del Plan 2023 de Ingeniería Industrial (UTN FRA)
 └── img/
     └── asa-icon.png       # Avatar e isotipo de la marca

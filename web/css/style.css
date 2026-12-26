@@ -3375,3 +3375,1264 @@ tr:hover td { background: var(--bg); }
     color: var(--text);
     font-style: italic;
 }
+
+
+/* ===================== PIANO STUDIO & CANCIONERO (CIFRACLUB) ===================== */
+.piano-toolbar-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+}
+
+.piano-mode-pills {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.piano-mode-pill {
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--text-muted);
+    padding: 8px 16px;
+    border-radius: var(--radius-full);
+    font-family: 'Outfit', sans-serif;
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.piano-mode-pill:hover {
+    color: var(--text);
+    border-color: var(--primary);
+}
+
+.piano-mode-pill.active {
+    background: var(--primary);
+    color: #fff;
+    border-color: var(--primary);
+    box-shadow: 0 2px 10px rgba(242, 139, 168, 0.3);
+}
+[data-theme="dark"] .piano-mode-pill.active {
+    color: #151014;
+}
+
+.piano-notation-switcher {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    padding: 4px 6px 4px 12px;
+    border-radius: var(--radius-full);
+}
+
+.piano-notation-lbl {
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    margin-right: 4px;
+}
+
+.piano-not-btn {
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    padding: 5px 11px;
+    border-radius: var(--radius-full);
+    font-family: 'Outfit', sans-serif;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.piano-not-btn.active {
+    background: var(--primary-light);
+    color: var(--text);
+}
+
+/* Songbook Layout */
+.piano-songbook-layout {
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr);
+    gap: 18px;
+    align-items: start;
+}
+
+.piano-song-sidebar {
+    padding: 16px;
+    position: sticky;
+    top: 84px;
+}
+
+.piano-sidebar-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+}
+
+.piano-search-input {
+    margin-bottom: 10px;
+    font-size: 0.83rem;
+}
+
+.piano-filter-chips {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+}
+
+.piano-fchip {
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-muted);
+    border-radius: var(--radius-full);
+    padding: 4px 10px;
+    font-size: 0.73rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.piano-fchip.active {
+    background: var(--primary-light);
+    color: var(--text);
+    border-color: var(--primary);
+}
+
+.piano-song-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 62vh;
+    overflow-y: auto;
+    padding-right: 2px;
+}
+
+.piano-song-item {
+    padding: 11px 13px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-light);
+    background: var(--bg);
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.piano-song-item:hover {
+    border-color: var(--primary);
+}
+
+.piano-song-item.active {
+    background: var(--primary-light);
+    border-color: var(--primary);
+}
+
+.piano-song-item-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.piano-song-item-title {
+    font-weight: 700;
+    font-size: 0.9rem;
+    color: var(--text);
+}
+
+.piano-song-item-sub {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    margin-top: 2px;
+}
+
+.piano-song-item-meta {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.73rem;
+    color: var(--text-muted);
+    margin-top: 6px;
+}
+
+.piano-status-pill {
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: var(--radius-full);
+    white-space: nowrap;
+}
+.piano-status-pill.is-learning { background: rgba(242, 139, 168, 0.2); color: #D86C8B; }
+[data-theme="dark"] .piano-status-pill.is-learning { color: #FFA8C2; }
+.piano-status-pill.is-wishlist { background: rgba(245, 158, 11, 0.18); color: #D97706; }
+[data-theme="dark"] .piano-status-pill.is-wishlist { color: #FBBF24; }
+.piano-status-pill.is-mastered { background: rgba(34, 197, 94, 0.18); color: #16A34A; }
+[data-theme="dark"] .piano-status-pill.is-mastered { color: #4ADE80; }
+
+.piano-song-main {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+}
+
+.piano-song-title-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.piano-song-h2 {
+    font-size: 1.4rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    margin: 0;
+}
+
+.piano-fav-btn {
+    border: none;
+    background: transparent;
+    font-size: 1.25rem;
+    cursor: pointer;
+    line-height: 1;
+    color: #F59E0B;
+}
+
+.piano-song-artist-line {
+    font-size: 0.84rem;
+    color: var(--text-muted);
+    margin-top: 3px;
+}
+
+.piano-song-actions {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+/* CifraClub Utility Bar */
+.piano-cifra-bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-top: 14px;
+    padding: 10px 12px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+}
+
+.piano-cifra-tool {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.piano-tool-lbl {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--text-muted);
+}
+
+.piano-step-btn {
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 4px 10px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+    min-height: 30px;
+    transition: var(--transition);
+}
+.piano-step-btn:hover {
+    border-color: var(--primary);
+    background: var(--primary-light);
+}
+
+.piano-tone-readout {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--primary-dark);
+    padding: 0 6px;
+}
+[data-theme="dark"] .piano-tone-readout {
+    color: var(--primary);
+}
+
+.piano-tool-toggle {
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--text);
+    border-radius: var(--radius-full);
+    padding: 5px 13px;
+    font-family: 'Outfit', sans-serif;
+    font-size: 0.79rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: var(--transition);
+}
+.piano-tool-toggle.active {
+    background: var(--primary);
+    color: #fff;
+    border-color: var(--primary);
+}
+[data-theme="dark"] .piano-tool-toggle.active {
+    color: #151014;
+}
+
+.piano-metro-dots {
+    display: inline-flex;
+    gap: 5px;
+    margin-left: 4px;
+}
+
+.piano-metro-dot {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.08s ease, background 0.08s ease;
+}
+
+.piano-metro-dot.is-lit {
+    background: #38bdf8;
+    color: #0f172a;
+    border-color: #38bdf8;
+    transform: scale(1.14);
+}
+.piano-metro-dot.is-accent.is-lit {
+    background: var(--primary);
+    color: #151014;
+    border-color: var(--primary);
+    transform: scale(1.2);
+}
+
+.piano-mini-select {
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 4px 8px;
+    font-family: 'Outfit', sans-serif;
+    font-size: 0.78rem;
+}
+
+.piano-song-notes-banner {
+    margin-top: 12px;
+    padding: 10px 14px;
+    border-radius: var(--radius-sm);
+    background: var(--primary-light);
+    border-left: 3px solid var(--primary);
+    font-size: 0.84rem;
+    line-height: 1.5;
+}
+
+/* Mini Chord Cards (CifraClub Top Chord Gallery) */
+.piano-song-chords-box {
+    background: var(--card);
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+    box-shadow: var(--shadow);
+}
+
+.piano-song-chords-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+}
+
+.piano-section-kicker {
+    font-size: 0.74rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    display: block;
+}
+
+.piano-section-subhint {
+    font-size: 0.77rem;
+    color: var(--text-muted);
+}
+
+.piano-diag-controls {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.piano-seg-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    padding: 3px;
+    border-radius: var(--radius-full);
+    flex-wrap: wrap;
+}
+
+.piano-seg-btn {
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    padding: 5px 11px;
+    border-radius: var(--radius-full);
+    font-family: 'Outfit', sans-serif;
+    font-size: 0.77rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.piano-seg-btn.active {
+    background: var(--primary);
+    color: #fff;
+}
+[data-theme="dark"] .piano-seg-btn.active {
+    color: #151014;
+}
+
+.piano-seg-btn.is-toggle {
+    border: 1px solid var(--border);
+    background: var(--card);
+}
+.piano-seg-btn.is-toggle.active {
+    background: var(--primary-light);
+    color: var(--text);
+    border-color: var(--primary);
+}
+
+.piano-mini-chords-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+    gap: 12px;
+}
+
+.piano-mini-chord-card {
+    background: var(--bg);
+    border: 1.5px solid var(--border);
+    border-radius: 14px;
+    padding: 11px 12px;
+    cursor: pointer;
+    transition: var(--transition);
+    text-align: center;
+}
+
+.piano-mini-chord-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--primary);
+}
+
+.piano-mini-chord-card.is-selected {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 2px rgba(242, 139, 168, 0.25);
+    background: var(--primary-light);
+}
+
+.piano-mini-chord-title {
+    font-size: 1rem;
+    font-weight: 800;
+    color: var(--text);
+}
+
+.piano-mini-chord-type {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+}
+
+.piano-mini-svg {
+    width: 100%;
+    max-width: 175px;
+    height: auto;
+    display: block;
+    margin: 0 auto 6px;
+}
+
+.piano-mini-white {
+    fill: #FFFFFF;
+    stroke: #CBD5E1;
+    stroke-width: 1;
+}
+[data-theme="dark"] .piano-mini-white {
+    fill: #F1EAF0;
+    stroke: #4A3844;
+}
+.piano-mini-white.active {
+    fill: #F28BA8;
+    stroke: #D86C8B;
+}
+
+.piano-mini-black {
+    fill: #272026;
+    stroke: #151014;
+    stroke-width: 0.8;
+}
+.piano-mini-black.active {
+    fill: #E11D74;
+    stroke: #FDA4AF;
+}
+
+.piano-mini-finger-bg {
+    fill: #151014;
+}
+.piano-mini-finger-bg.is-black {
+    fill: #FFFFFF;
+}
+
+.piano-mini-finger-txt {
+    fill: #FFFFFF;
+    font-size: 8.5px;
+    font-weight: 800;
+    font-family: 'Outfit', sans-serif;
+}
+.piano-mini-finger-txt.is-black {
+    fill: #151014;
+}
+
+.piano-mini-chord-notes {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--text);
+}
+
+.piano-mini-chord-fingers {
+    font-size: 0.73rem;
+    color: var(--text-muted);
+    margin-top: 2px;
+}
+
+/* Interactive 3-Octave Full Piano Keyboard */
+.piano-keyboard-scroll {
+    width: 100%;
+    overflow-x: auto;
+    padding: 6px 0 10px;
+    -webkit-overflow-scrolling: touch;
+}
+
+.piano-keyboard-bed {
+    position: relative;
+    width: 100%;
+    min-width: 680px;
+    height: 176px;
+    background: #1A1418;
+    border-radius: 12px;
+    padding: 0;
+    border: 4px solid #2A1F26;
+    box-shadow: inset 0 3px 8px rgba(0,0,0,0.45), 0 6px 18px rgba(0,0,0,0.18);
+    user-select: none;
+    overflow: hidden;
+}
+
+.piano-key-white {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: linear-gradient(180deg, #FFFFFF 0%, #F6F1F4 88%, #E7DFE4 100%);
+    border: 1px solid #C8BAC2;
+    border-top: none;
+    border-radius: 0 0 7px 7px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    padding-bottom: 8px;
+    gap: 5px;
+    z-index: 1;
+    transition: transform 0.06s ease, background 0.1s ease;
+}
+
+.piano-key-white:hover {
+    background: linear-gradient(180deg, #FFFDFD 0%, #FDECEF 100%);
+}
+
+.piano-key-white.is-chord-key.is-right {
+    background: linear-gradient(180deg, #FFD6E2 0%, #F28BA8 100%);
+    border-color: #D86C8B;
+}
+
+.piano-key-white.is-chord-key.is-left {
+    background: linear-gradient(180deg, #CCFBF1 0%, #34D399 100%);
+    border-color: #059669;
+}
+
+.piano-key-white.is-sounding {
+    transform: translateY(3px);
+    filter: brightness(1.06);
+}
+
+.piano-key-label {
+    font-family: 'Outfit', sans-serif;
+    font-size: 0.67rem;
+    font-weight: 700;
+    color: #5C4B54;
+    pointer-events: none;
+}
+
+.piano-key-white.is-chord-key .piano-key-label {
+    color: #151014;
+    font-weight: 800;
+}
+
+.piano-c4-dot {
+    font-size: 0.55rem;
+    color: #E11D74;
+    line-height: 1;
+    pointer-events: none;
+}
+
+.piano-key-black {
+    position: absolute;
+    top: 0;
+    height: 61%;
+    background: linear-gradient(180deg, #32282E 0%, #191317 85%, #0F0B0E 100%);
+    border: 1px solid #0B080A;
+    border-top: none;
+    border-radius: 0 0 6px 6px;
+    box-shadow: 0 4px 8px rgba(0,0,0,0.45), inset 0 -3px 3px rgba(255,255,255,0.08);
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    padding-bottom: 6px;
+    gap: 3px;
+    z-index: 3;
+    transition: transform 0.06s ease, background 0.1s ease;
+}
+
+.piano-key-black:hover {
+    background: linear-gradient(180deg, #473640 0%, #261C22 100%);
+}
+
+.piano-key-black.is-chord-key.is-right {
+    background: linear-gradient(180deg, #F43F7E 0%, #BE185D 100%);
+    border-color: #FDA4AF;
+}
+
+.piano-key-black.is-chord-key.is-left {
+    background: linear-gradient(180deg, #10B981 0%, #047857 100%);
+    border-color: #6EE7B7;
+}
+
+.piano-key-black.is-sounding {
+    transform: translateY(2.5px);
+    filter: brightness(1.18);
+}
+
+.piano-key-black-label {
+    font-family: 'Outfit', sans-serif;
+    font-size: 0.58rem;
+    font-weight: 600;
+    color: rgba(255,255,255,0.72);
+    pointer-events: none;
+}
+
+.piano-key-black.is-chord-key .piano-key-black-label {
+    color: #FFFFFF;
+    font-weight: 800;
+}
+
+.piano-finger-pill {
+    width: 21px;
+    height: 21px;
+    border-radius: 50%;
+    background: #151014;
+    color: #FFFFFF;
+    font-family: 'Outfit', sans-serif;
+    font-size: 0.74rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+    pointer-events: none;
+}
+
+.piano-key-black .piano-finger-pill {
+    width: 18px;
+    height: 18px;
+    font-size: 0.68rem;
+    background: #FFFFFF;
+    color: #151014;
+}
+
+/* Visual Hands Positioning Diagram */
+.piano-hands-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    margin-top: 10px;
+}
+
+.piano-hand-box {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 12px 14px;
+}
+
+.piano-hand-box-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+}
+
+.piano-hand-order-hint {
+    font-size: 0.72rem;
+    font-weight: 500;
+    color: var(--text-muted);
+}
+
+.piano-hand-visual {
+    display: flex;
+    justify-content: center;
+    align-items: flex-end;
+    gap: 10px;
+    padding: 6px 0 2px;
+}
+
+.piano-hand-finger {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 48px;
+}
+
+.piano-finger-note-tag {
+    font-size: 0.72rem;
+    font-weight: 800;
+    min-height: 18px;
+    color: var(--text);
+    margin-bottom: 3px;
+    white-space: nowrap;
+}
+
+.piano-finger-bar {
+    width: 30px;
+    border-radius: 16px 16px 8px 8px;
+    background: var(--card);
+    border: 1.5px solid var(--border);
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding-top: 6px;
+    transition: var(--transition);
+}
+
+.piano-hand-finger.is-thumb .piano-finger-bar {
+    width: 33px;
+}
+
+.piano-finger-num {
+    font-size: 0.8rem;
+    font-weight: 800;
+    color: var(--text-muted);
+}
+
+.piano-hand-finger.active.is-right .piano-finger-bar {
+    background: var(--primary);
+    border-color: var(--primary-dark);
+    box-shadow: 0 4px 12px rgba(242, 139, 168, 0.35);
+    transform: translateY(-3px);
+}
+.piano-hand-finger.active.is-right .piano-finger-num {
+    color: #151014;
+}
+
+.piano-hand-finger.active.is-left .piano-finger-bar {
+    background: #34D399;
+    border-color: #059669;
+    box-shadow: 0 4px 12px rgba(52, 211, 153, 0.32);
+    transform: translateY(-3px);
+}
+.piano-hand-finger.active.is-left .piano-finger-num {
+    color: #062E22;
+}
+
+.piano-finger-name {
+    font-size: 0.68rem;
+    color: var(--text-muted);
+    margin-top: 4px;
+}
+
+.piano-hand-palm {
+    width: 190px;
+    margin: 2px auto 10px;
+    text-align: center;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 0 0 22px 22px;
+    padding: 4px 8px;
+}
+
+.piano-hand-chips {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    justify-content: center;
+}
+
+.piano-hand-chip {
+    font-size: 0.74rem;
+    padding: 3px 10px;
+    border-radius: var(--radius-full);
+    background: var(--card);
+    border: 1px solid var(--border);
+}
+.piano-hand-chip.is-right {
+    border-color: var(--primary);
+    background: var(--primary-light);
+}
+.piano-hand-chip.is-left {
+    border-color: #10B981;
+    background: rgba(16, 185, 129, 0.14);
+}
+
+/* Song Inspector & Structured Parts */
+.piano-inspector-card {
+    border: 1.5px solid var(--primary);
+}
+
+.piano-inspector-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.piano-inspector-badge {
+    font-size: 0.95rem;
+    color: var(--text);
+}
+
+.piano-inv-strip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin: 12px 0 8px;
+}
+
+.piano-inv-pill {
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text-muted);
+    border-radius: var(--radius-full);
+    padding: 4px 12px;
+    font-size: 0.76rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: var(--transition);
+}
+.piano-inv-pill.active {
+    background: var(--primary);
+    color: #151014;
+    border-color: var(--primary);
+}
+
+.piano-parts-section,
+.piano-cifra-container {
+    background: var(--card);
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+    box-shadow: var(--shadow);
+}
+
+.piano-parts-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 12px;
+}
+
+.piano-part-card {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 13px 15px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+
+.piano-part-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.piano-part-title {
+    font-weight: 800;
+    font-size: 0.96rem;
+    color: var(--text);
+}
+
+.piano-part-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.piano-part-hand-badge {
+    font-size: 0.71rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+.piano-part-hand-badge.is-rh { color: var(--primary-dark); }
+[data-theme="dark"] .piano-part-hand-badge.is-rh { color: var(--primary); }
+.piano-part-hand-badge.is-lh { color: #059669; }
+[data-theme="dark"] .piano-part-hand-badge.is-lh { color: #34D399; }
+
+.piano-part-notes {
+    font-family: 'Consolas', 'Courier New', monospace;
+    font-size: 0.9rem;
+    font-weight: 700;
+    background: var(--card);
+    padding: 7px 10px;
+    border-radius: 9px;
+    border: 1px solid var(--border-light);
+}
+
+.piano-part-chords {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.piano-easy-hint {
+    font-size: 0.76rem;
+    color: var(--text-muted);
+    margin-left: 4px;
+}
+
+.piano-part-tip {
+    font-size: 0.8rem;
+    line-height: 1.45;
+    color: var(--text-muted);
+    border-top: 1px dashed var(--border);
+    padding-top: 7px;
+}
+
+/* CifraClub Sheet Formatting */
+.piano-cifra-sheet {
+    font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+    font-size: 0.93rem;
+    line-height: 1.65;
+    overflow-x: auto;
+    padding: 8px 4px;
+}
+
+.piano-cifra-chord-line {
+    white-space: pre;
+    font-weight: 800;
+    margin-top: 4px;
+}
+
+.piano-cifra-lyric-line {
+    white-space: pre-wrap;
+    color: var(--text);
+}
+
+.piano-cifra-blank {
+    height: 10px;
+}
+
+.piano-cifra-section-tag {
+    display: inline-block;
+    font-family: 'Outfit', sans-serif;
+    font-size: 0.76rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    background: var(--border-light);
+    color: var(--text-muted);
+    padding: 3px 10px;
+    border-radius: 6px;
+    margin: 10px 0 4px;
+}
+
+.piano-inline-chord {
+    border: none;
+    background: rgba(242, 139, 168, 0.18);
+    color: #C94A6A;
+    font-family: inherit;
+    font-size: inherit;
+    font-weight: 800;
+    padding: 1px 6px;
+    border-radius: 5px;
+    cursor: pointer;
+    transition: transform 0.1s ease, background 0.15s ease;
+}
+[data-theme="dark"] .piano-inline-chord {
+    background: rgba(242, 139, 168, 0.22);
+    color: #FFA8C2;
+}
+.piano-inline-chord:hover {
+    background: var(--primary);
+    color: #151014;
+    transform: translateY(-1px);
+}
+.piano-inline-chord.is-pill {
+    font-family: 'Outfit', sans-serif;
+    font-size: 0.82rem;
+    padding: 4px 11px;
+    border-radius: var(--radius-full);
+}
+
+/* Chord Explorer Tab */
+.piano-explorer-top {
+    display: grid;
+    grid-template-columns: 1.1fr 1.2fr;
+    gap: 18px;
+    margin-bottom: 14px;
+}
+
+.piano-root-grid {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.piano-root-btn {
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    border-radius: 11px;
+    padding: 7px 4px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    transition: var(--transition);
+}
+.piano-root-btn.is-black-note {
+    background: var(--border-light);
+}
+.piano-root-btn:hover {
+    border-color: var(--primary);
+}
+.piano-root-btn.active {
+    background: var(--primary);
+    color: #151014;
+    border-color: var(--primary);
+}
+
+.piano-root-es {
+    font-size: 0.9rem;
+    font-weight: 800;
+}
+.piano-root-en {
+    font-size: 0.68rem;
+    opacity: 0.78;
+}
+
+.piano-quality-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.piano-qual-btn {
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    border-radius: 10px;
+    padding: 7px 11px;
+    font-family: 'Outfit', sans-serif;
+    font-size: 0.79rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: var(--transition);
+}
+.piano-qual-btn:hover {
+    border-color: var(--primary);
+}
+.piano-qual-btn.active {
+    background: var(--primary);
+    color: #151014;
+    border-color: var(--primary);
+    font-weight: 800;
+}
+
+.piano-explorer-controls-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 10px 0;
+    border-top: 1px solid var(--border-light);
+    border-bottom: 1px solid var(--border-light);
+    margin-bottom: 14px;
+}
+
+.piano-chord-hero {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+    padding: 12px 16px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+}
+
+.piano-chord-hero-name {
+    font-size: 1.5rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+}
+
+.piano-chord-hero-notes {
+    font-size: 0.9rem;
+    color: var(--primary-dark);
+    margin-top: 2px;
+}
+[data-theme="dark"] .piano-chord-hero-notes {
+    color: var(--primary);
+}
+
+.piano-chord-hero-desc {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    margin-top: 2px;
+}
+
+.piano-identify-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 12px 16px;
+    margin-bottom: 12px;
+    border-radius: 14px;
+    background: var(--primary-light);
+    border: 1.5px dashed var(--primary);
+}
+
+.piano-id-result {
+    color: var(--primary-dark);
+}
+[data-theme="dark"] .piano-id-result {
+    color: var(--primary);
+}
+
+.piano-prog-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 12px;
+}
+
+.piano-prog-card {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 12px 14px;
+}
+
+/* Translator & Cheat Sheet */
+.piano-trans-box {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 13px;
+}
+
+.piano-equiv-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+    gap: 7px;
+}
+
+.piano-equiv-chip {
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    border-radius: 10px;
+    padding: 8px 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    cursor: pointer;
+    font-family: 'Outfit', sans-serif;
+    transition: var(--transition);
+}
+.piano-equiv-chip:hover {
+    border-color: var(--primary);
+    background: var(--primary-light);
+}
+.piano-equiv-en { font-weight: 800; color: var(--primary-dark); }
+[data-theme="dark"] .piano-equiv-en { color: var(--primary); }
+.piano-equiv-es { font-weight: 700; }
+
+.piano-cheat-mini {
+    background: var(--bg);
+    border: 1px solid var(--border-light);
+    border-radius: 11px;
+    padding: 10px 12px;
+    line-height: 1.45;
+}
+
+@media (max-width: 960px) {
+    .piano-songbook-layout {
+        grid-template-columns: 1fr;
+    }
+    .piano-song-sidebar {
+        position: static;
+    }
+    .piano-song-list {
+        max-height: 240px;
+    }
+    .piano-explorer-top,
+    .piano-hands-grid {
+        grid-template-columns: 1fr;
+    }
+    .piano-root-grid {
+        grid-template-columns: repeat(4, 1fr);
+    }
+}

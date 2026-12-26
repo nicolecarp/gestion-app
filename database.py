@@ -721,6 +721,35 @@ def init_db():
             created_at TEXT DEFAULT (datetime('now','-3 hours'))
         )""",
         "CREATE INDEX IF NOT EXISTS idx_voice_sessions_date ON voice_sessions(date)",
+        """CREATE TABLE IF NOT EXISTS piano_songs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL,
+            artist TEXT DEFAULT '',
+            musical_key TEXT DEFAULT 'C',
+            transpose_semitones INTEGER DEFAULT 0,
+            bpm INTEGER DEFAULT 90,
+            time_signature TEXT DEFAULT '4/4',
+            status TEXT DEFAULT 'learning',
+            difficulty TEXT DEFAULT 'easy',
+            youtube_url TEXT DEFAULT '',
+            chords_summary TEXT DEFAULT '',
+            cifra_content TEXT DEFAULT '',
+            sections_json TEXT DEFAULT '[]',
+            notes TEXT DEFAULT '',
+            is_favorite INTEGER DEFAULT 0,
+            last_practiced TEXT,
+            practice_count INTEGER DEFAULT 0,
+            created_at TEXT DEFAULT (datetime('now','-3 hours')),
+            updated_at TEXT DEFAULT (datetime('now','-3 hours'))
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_piano_songs_status ON piano_songs(status, is_favorite DESC)",
+        """CREATE TABLE IF NOT EXISTS piano_saved_progressions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            chords_text TEXT NOT NULL,
+            notes TEXT DEFAULT '',
+            created_at TEXT DEFAULT (datetime('now','-3 hours'))
+        )""",
     ]:
         try:
             conn.execute(stmt)
@@ -2481,6 +2510,88 @@ def seed_default_finance(conn):
             WHERE plant = 'TRUJILLO'
         """)
         conn.execute("INSERT OR REPLACE INTO config (key, value) VALUES ('update_trujillo_contact_vitalia_v1', '1')")
+
+    # Seed initial Piano song ("In The Pool" - Chainsaw Man) & useful progressions
+    if not conn.execute("SELECT value FROM config WHERE key='seed_piano_in_the_pool_v1'").fetchone():
+        import json as _json
+        has_song = conn.execute("SELECT 1 FROM piano_songs LIMIT 1").fetchone()
+        if not has_song:
+            sections = [
+                {
+                    "name": "Parte 1",
+                    "right_hand": "Sol# - La - Sol# - La - Sol#",
+                    "left_hand": "A, F#m",
+                    "left_easy": "La → Fa#",
+                    "sync_tip": "Tocás el primer Sol# al mismo tiempo que La mayor (A), y en el último Sol# coincidís con Fa# menor (F#m) [01:10 - 01:36]."
+                },
+                {
+                    "name": "Parte 2",
+                    "right_hand": "Fa# - Mi - Fa# - Re# - Sol#  |  (bajar >1 octava) Mi - Re# - Si",
+                    "left_hand": "E",
+                    "left_easy": "Mi",
+                    "sync_tip": "La derecha arranca sola y, justo cuando tocás el Sol#, bajás el acorde de Mi mayor (E) con la izquierda. Después saltás hacia la izquierda para el cierre grave Mi - Re# - Si [01:51 - 02:20]."
+                },
+                {
+                    "name": "Parte 3",
+                    "right_hand": "Sol# - La - Sol# - La - Sol#",
+                    "left_hand": "A, F#m",
+                    "left_easy": "La → Fa#",
+                    "sync_tip": "Es idéntica a la Parte 1 [02:46]. Mantené el conteo suave de vals: 1 - 2 - 3."
+                },
+                {
+                    "name": "Parte 4",
+                    "right_hand": "Fa# - Mi - Fa# - Si (agudo)  |  (bajar >1 octava) Re# - Fa# - Mi",
+                    "left_hand": "E",
+                    "left_easy": "Mi",
+                    "sync_tip": "Arranca la derecha sola, entra Mi mayor (E) justo después del Si agudo, y la derecha hace sola el cierre grave Re# - Fa# - Mi [02:53 - 03:18]."
+                }
+            ]
+            cifra_text = (
+                "[Intro / Ciclo Principal — Compás 3/4 (1-2-3 como un vals)]\n\n"
+                "A                     F#m\n"
+                "  Sol# - La - Sol# - La - Sol#   (Parte 1)\n"
+                "               E\n"
+                "  Fa# - Mi - Fa# - Re# - Sol#  →  (grave: Mi - Re# - Si)\n\n"
+                "A                     F#m\n"
+                "  Sol# - La - Sol# - La - Sol#   (Parte 3)\n"
+                "                E\n"
+                "  Fa# - Mi - Fa# - Si (agudo)  →  (grave: Re# - Fa# - Mi)"
+            )
+            conn.execute("""
+                INSERT INTO piano_songs (
+                    title, artist, musical_key, transpose_semitones, bpm, time_signature,
+                    status, difficulty, youtube_url, chords_summary, cifra_content,
+                    sections_json, notes, is_favorite, practice_count
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                "In The Pool",
+                "Kensuke Ushio (Chainsaw Man)",
+                "A",
+                0,
+                84,
+                "3/4",
+                "learning",
+                "easy",
+                "https://www.youtube.com/watch?v=cmp98amNT0A",
+                "A, F#m, E",
+                cifra_text,
+                _json.dumps(sections, ensure_ascii=False),
+                "Mano derecha: ubicá el Do central, subí una octava al siguiente Do y arrancá en el Sol# que está un poco más arriba [00:57]. Tocá muy suave, dejando respirar cada nota. Si los acordes de 3 teclas con la izquierda cuestan al principio, activá 'Modo Fácil (1 tecla)' para tocar solo La → Fa# → Mi.",
+                1,
+                0
+            ))
+        has_prog = conn.execute("SELECT 1 FROM piano_saved_progressions LIMIT 1").fetchone()
+        if not has_prog:
+            conn.executemany(
+                "INSERT INTO piano_saved_progressions (name, chords_text, notes) VALUES (?, ?, ?)",
+                [
+                    ("In The Pool (Chainsaw Man)", "A - F#m - E", "Vals 3/4 suave e íntimo"),
+                    ("Pop / Anime Clásico (Teclas blancas)", "Am - F - C - G", "0 teclas negras, ideal para practicar cambios fluidos"),
+                    ("Balada Nostálgica (50s / Ghibli)", "C - Am - F - G", "Todo en teclas blancas"),
+                    ("J-Pop / Anime Emotivo (Royal Road)", "F - G - Em - Am", "La progresión más usada en openings y OSTs japoneses"),
+                ]
+            )
+        conn.execute("INSERT OR REPLACE INTO config (key, value) VALUES ('seed_piano_in_the_pool_v1', '1')")
 
     conn.commit()
 

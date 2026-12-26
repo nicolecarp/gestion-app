@@ -54,7 +54,6 @@ const pianoState = {
     notation: localStorage.getItem('nicole_piano_notation') || 'dual', // 'dual' | 'es' | 'en'
     handMode: localStorage.getItem('nicole_piano_hand') || 'both', // 'left' | 'right' | 'both'
     diagramHand: localStorage.getItem('nicole_piano_diag_hand') || 'left', // 'left' | 'right'
-    easyLeftMode: localStorage.getItem('nicole_piano_easy_left') === '1',
     sustain: true,
     // Chord Explorer state
     rootPc: 9,          // Default: La / A (matches In The Pool!)
@@ -70,7 +69,7 @@ const pianoState = {
     selectedSongId: null,
     songViewMode: 'coach', // 'coach' (Paso a Paso) | 'full' (Canción Completa)
     coachPartIdx: 0,
-    coachStage: 1,         // 1: MD nota a nota | 2: MI 1 tecla | 3: MI acorde | 4: Ambas manos juntas
+    coachStage: 1,         // 1: MD nota a nota | 2: MI acordes reales | 3: Ambas manos juntas
     coachNoteIdx: 0,
     coachChordIdx: 0,
     playbackTimers: [],
@@ -480,7 +479,7 @@ function pianoPlayCurrentExplorerChord(arpeggio = false) {
     const v = pianoBuildChordVoicing(pianoState.rootPc, pianoState.chordType, pianoState.inversion, pianoState.slashBassPc);
     let midis = [];
     if (pianoState.handMode === 'left') {
-        midis = pianoState.easyLeftMode ? [v.bassMidi] : v.lhMidis;
+        midis = v.lhMidis;
     } else if (pianoState.handMode === 'right') {
         midis = v.rhMidis;
     } else {
@@ -1109,7 +1108,6 @@ function pianoRenderSongbookTab() {
 
     const uniqueChords = pianoExtractUniqueChordsFromSong(activeSong, semitones);
     const diagHand = pianoState.diagramHand || 'left';
-    const easyLeft = pianoState.easyLeftMode;
 
     // Mini chord cards strip (CifraClub top chord gallery!)
     const chordCardsHtml = uniqueChords.length ? `
@@ -1124,16 +1122,11 @@ function pianoRenderSongbookTab() {
                         <button type="button" class="piano-seg-btn ${diagHand === 'left' ? 'active' : ''}" onclick="setPianoDiagramHand('left')">🤚 Mano Izq.</button>
                         <button type="button" class="piano-seg-btn ${diagHand === 'right' ? 'active' : ''}" onclick="setPianoDiagramHand('right')">✋ Mano Der.</button>
                     </div>
-                    ${diagHand === 'left' ? `
-                        <button type="button" class="piano-seg-btn is-toggle ${easyLeft ? 'active' : ''}" onclick="togglePianoEasyLeft()" title="En vez de 3 teclas a la vez, muestra solo la nota raíz grave para acompañar sin trabarte">
-                            ${easyLeft ? '☝️ Modo Fácil: 1 tecla' : '🎹 Acorde completo (3 teclas)'}
-                        </button>
-                    ` : ''}
                 </div>
             </div>
             <div class="piano-mini-chords-grid">
                 ${uniqueChords.map(ch => {
-                    const diag = pianoRenderMiniChordDiagramSVG(ch, diagHand, diagHand === 'left' && easyLeft);
+                    const diag = pianoRenderMiniChordDiagramSVG(ch, diagHand, false);
                     const enSym = pianoFormatChordSymbol(ch, 0, 'en');
                     const titleSym = pianoFormatChordSymbol(ch, 0, pianoState.notation);
                     const isInspected = pianoState.inspectorChordStr === enSym;
@@ -1144,7 +1137,7 @@ function pianoRenderSongbookTab() {
                             ${diag.svg}
                             <div class="piano-mini-chord-notes">${esc(diag.noteNamesList)}</div>
                             <div class="piano-mini-chord-fingers">
-                                ${diagHand === 'left' && easyLeft ? 'Bajo (1 tecla)' : `Dedos ${diagHand === 'left' ? 'MI' : 'MD'}: <b>${diag.fingerSummary}</b>`}
+                                Dedos ${diagHand === 'left' ? 'MI' : 'MD'}: <b>${diag.fingerSummary}</b>
                             </div>
                         </div>
                     `;
@@ -1173,7 +1166,6 @@ function pianoRenderSongbookTab() {
                         const enRaw = pianoFormatChordSymbol(p, semitones, 'en');
                         return `<button type="button" class="piano-inline-chord is-pill" onclick="pianoInspectAndPlayChord('${esc(enRaw)}')">🔊 ${esc(disp)}</button>`;
                     }).join(' ');
-                    const easyText = sec.left_easy ? pianoTranslatePhraseText(sec.left_easy, semitones) : '';
 
                     return `
                         <div class="piano-part-card" data-part-idx="${idx}">
@@ -1199,7 +1191,6 @@ function pianoRenderSongbookTab() {
                                     <span class="piano-part-hand-badge is-lh">🤚 Mano Izquierda</span>
                                     <div class="piano-part-chords">
                                         ${lhHtml}
-                                        ${easyText ? `<span class="piano-easy-hint">Modo fácil (1 tecla): <b>${esc(easyText)}</b></span>` : ''}
                                     </div>
                                 </div>
                             ` : ''}
@@ -1357,16 +1348,11 @@ function pianoRenderSongChordInspector(parsedChord) {
     const rhFingerMap = {};
 
     if (pianoState.diagramHand === 'left') {
-        if (pianoState.easyLeftMode) {
-            highlightMap[v.bassMidi] = { hand: 'left', finger: 1, isRoot: true };
-            lhFingerMap[1] = pianoPcName(pianoMod12(v.bassMidi), pianoState.notation === 'en' ? 'en' : 'es');
-        } else {
-            v.lhMidis.forEach((m, idx) => {
-                const f = v.lhFingers[idx];
-                highlightMap[m] = { hand: 'left', finger: f, isRoot: pianoMod12(m) === v.rootPc };
-                lhFingerMap[f] = pianoPcName(pianoMod12(m), pianoState.notation === 'en' ? 'en' : 'es');
-            });
-        }
+        v.lhMidis.forEach((m, idx) => {
+            const f = v.lhFingers[idx];
+            highlightMap[m] = { hand: 'left', finger: f, isRoot: pianoMod12(m) === v.rootPc };
+            lhFingerMap[f] = pianoPcName(pianoMod12(m), pianoState.notation === 'en' ? 'en' : 'es');
+        });
     } else {
         // Show bass note softly in left hand + full chord in right hand so she sees both!
         highlightMap[v.bassMidi] = { hand: 'left', finger: 5, isRoot: true };
@@ -1425,7 +1411,7 @@ function pianoRenderChordExplorerTab() {
 
     if (!pianoState.identifyMode) {
         if (pianoState.handMode === 'left' || pianoState.handMode === 'both') {
-            if (pianoState.handMode === 'both' || pianoState.easyLeftMode) {
+            if (pianoState.handMode === 'both') {
                 highlightMap[v.bassMidi] = { hand: 'left', finger: 5, isRoot: true };
                 lhFingerMap[5] = pianoPcName(pianoMod12(v.bassMidi), pianoState.notation === 'en' ? 'en' : 'es');
             } else {
@@ -1749,12 +1735,6 @@ function setPianoDiagramHand(hand) {
     pianoPaintWorkspace();
 }
 
-function togglePianoEasyLeft() {
-    pianoState.easyLeftMode = !pianoState.easyLeftMode;
-    localStorage.setItem('nicole_piano_easy_left', pianoState.easyLeftMode ? '1' : '0');
-    pianoPaintWorkspace();
-}
-
 function togglePianoInspectorOpen() {
     pianoState.inspectorOpen = !pianoState.inspectorOpen;
     pianoPaintWorkspace();
@@ -1828,7 +1808,7 @@ function pianoInspectAndPlayChord(chordStr, arpeggio = false) {
     const v = pianoBuildChordVoicing(parsed.rootPc, parsed.quality, pianoState.inversion, parsed.bassPc);
     let midis = [];
     if (pianoState.diagramHand === 'left') {
-        midis = pianoState.easyLeftMode ? [v.bassMidi] : v.lhMidis;
+        midis = v.lhMidis;
     } else {
         midis = [v.bassMidi, ...v.rhMidis];
     }
@@ -2240,7 +2220,6 @@ function syncPianoModalSectionsFromDOM() {
             name: r.querySelector('.p-sec-name').value.trim(),
             right_hand: r.querySelector('.p-sec-rh').value.trim(),
             left_hand: r.querySelector('.p-sec-lh').value.trim(),
-            left_easy: r.querySelector('.p-sec-le').value.trim(),
             sync_tip: r.querySelector('.p-sec-tip').value.trim(),
         };
         if (Array.isArray(prev.beats) && prev.right_hand === item.right_hand && prev.left_hand === item.left_hand) {
@@ -2267,9 +2246,8 @@ function renderPianoModalSections() {
                 <input type="text" class="form-control p-sec-rh" placeholder="✋ Mano Derecha (ej. Sol# - La - Sol#)" value="${esc(s.right_hand || '')}">
                 <input type="text" class="form-control p-sec-lh" placeholder="🤚 Acordes Mano Izq. (ej. A, F#m)" value="${esc(s.left_hand || '')}">
             </div>
-            <div style="display:grid;grid-template-columns:1fr 1.5fr;gap:8px">
-                <input type="text" class="form-control p-sec-le" placeholder="☝️ Izq. fácil 1 nota (ej. La → Fa#)" value="${esc(s.left_easy || '')}">
-                <input type="text" class="form-control p-sec-tip" placeholder="🔗 Cómo juntarlas (ej. Primer Sol# cae con La)" value="${esc(s.sync_tip || '')}">
+            <div>
+                <input type="text" class="form-control p-sec-tip" placeholder="🔗 Cómo juntarlas (ej. Primer Sol# cae con La mayor)" value="${esc(s.sync_tip || '')}">
             </div>
         </div>
     `).join('');
@@ -2281,7 +2259,6 @@ function addPianoModalSectionRow() {
         name: `Parte ${__editingSongSections.length + 1}`,
         right_hand: '',
         left_hand: '',
-        left_easy: '',
         sync_tip: ''
     });
     renderPianoModalSections();
@@ -2339,7 +2316,6 @@ async function deletePianoProgressionUI(id) {
 // ===================== INTERACTIVE STEP-BY-STEP COACH & FULL SONG PLAYER =====================
 function pianoBuildSectionTimeline(sec, semitones = 0) {
     // Returns array of playable beat steps: { beatLabel, rhDisplay, lhDisplay, rhMidis, lhMidis, together }
-    const easyLeft = pianoState.easyLeftMode;
     if (Array.isArray(sec.beats) && sec.beats.length > 0) {
         return sec.beats.map((b, idx) => {
             const rhNotes = pianoExtractPhraseNotes(b.rh || '', semitones);
@@ -2351,13 +2327,8 @@ function pianoBuildSectionTimeline(sec, semitones = 0) {
                 const shiftedRoot = pianoMod12(parsedLh.rootPc + semitones);
                 const shiftedBass = parsedLh.bassPc !== null ? pianoMod12(parsedLh.bassPc + semitones) : null;
                 const v = pianoBuildChordVoicing(shiftedRoot, parsedLh.quality, 0, shiftedBass);
-                if (easyLeft) {
-                    lhMidis = [v.bassMidi];
-                    lhDisp = `${pianoPcName(pianoMod12(v.bassMidi), 'es')} (1 tecla)`;
-                } else {
-                    lhMidis = v.lhMidis;
-                    lhDisp = pianoFormatChordSymbol(parsedLh, semitones, pianoState.notation);
-                }
+                lhMidis = v.lhMidis;
+                lhDisp = pianoFormatChordSymbol(parsedLh, semitones, pianoState.notation);
             }
             return {
                 idx,
@@ -2378,7 +2349,6 @@ function pianoBuildSectionTimeline(sec, semitones = 0) {
     const steps = [];
     for (let i = 0; i < totalSteps; i++) {
         const rn = rhNotes[i] || null;
-        // Trigger left-hand chord at distributed intervals across the melody notes
         let chordToTrigger = null;
         if (lhChords.length > 0) {
             const triggerPositions = lhChords.map((_, cIdx) => Math.floor((cIdx * totalSteps) / lhChords.length));
@@ -2391,13 +2361,8 @@ function pianoBuildSectionTimeline(sec, semitones = 0) {
             const shiftedRoot = pianoMod12(chordToTrigger.rootPc + semitones);
             const shiftedBass = chordToTrigger.bassPc !== null ? pianoMod12(chordToTrigger.bassPc + semitones) : null;
             const v = pianoBuildChordVoicing(shiftedRoot, chordToTrigger.quality, 0, shiftedBass);
-            if (easyLeft) {
-                lhMidis = [v.bassMidi];
-                lhDisp = `${pianoPcName(pianoMod12(v.bassMidi), 'es')} (1 tecla)`;
-            } else {
-                lhMidis = v.lhMidis;
-                lhDisp = pianoFormatChordSymbol(chordToTrigger, semitones, pianoState.notation);
-            }
+            lhMidis = v.lhMidis;
+            lhDisp = pianoFormatChordSymbol(chordToTrigger, semitones, pianoState.notation);
         }
         steps.push({
             idx: i,
@@ -2419,6 +2384,7 @@ function pianoRenderStepByStepCoach(song, semitones = 0) {
     if (pianoState.coachPartIdx >= sections.length) pianoState.coachPartIdx = 0;
     const pIdx = pianoState.coachPartIdx;
     const sec = sections[pIdx];
+    if (pianoState.coachStage > 3) pianoState.coachStage = 3;
     const stage = pianoState.coachStage || 1;
     const learnedArr = Array.isArray(song.learned_sections) ? song.learned_sections : [];
     const isLearned = learnedArr.includes(pIdx);
@@ -2433,23 +2399,20 @@ function pianoRenderStepByStepCoach(song, semitones = 0) {
 
     const highlightMap = {};
     const lhFingerMap = {};
-    const rhFingerMap = {};
     let stageBodyHtml = '';
 
     if (stage === 1) {
         // STAGE 1: Right Hand Note-by-Note Spotlight
         const curNote = rhNotes[pianoState.coachNoteIdx] || null;
         if (curNote) {
-            highlightMap[curNote.midi] = { hand: 'right', finger: ((pianoState.coachNoteIdx % 5) + 1 > 4 ? 3 : 2), isRoot: true };
-            // Give realistic gentle finger suggestion without confusion
-            highlightMap[curNote.midi].finger = null;
+            highlightMap[curNote.midi] = { hand: 'right', finger: null, isRoot: true };
         }
         stageBodyHtml = `
             <div class="piano-coach-stage-box">
                 <div class="piano-coach-stage-head">
                     <div>
-                        <span class="piano-coach-badge is-rh">ESCALÓN 1 DE 4 · SOLO MANO DERECHA</span>
-                        <h3 style="margin:4px 0 2px;font-size:1.08rem">Aprendé la melodía tecla por tecla (olvidate de la izquierda por ahora)</h3>
+                        <span class="piano-coach-badge is-rh">ESCALÓN 1 DE 3 · MANO DERECHA</span>
+                        <h3 style="margin:4px 0 2px;font-size:1.08rem">Aprendé la melodía tecla por tecla</h3>
                         <p style="font-size:0.83rem;color:var(--text-muted)">
                             Tocá cada nota en tu piano mirando la tecla rosa iluminada abajo. Si hacés clic en esa tecla en pantalla (o en "Siguiente nota"), avanza sola.
                         </p>
@@ -2484,14 +2447,14 @@ function pianoRenderStepByStepCoach(song, semitones = 0) {
                                 <button type="button" class="btn btn-secondary btn-sm" onclick="stepPianoCoachNote(-1, ${rhNotes.length})" ${pianoState.coachNoteIdx === 0 ? 'disabled' : ''}>◀ Anterior</button>
                                 <button type="button" class="btn btn-secondary btn-sm" onclick="pianoPlayNote(${curNote.midi}, 0, 1.1, 0.28)">🔊 Oír nota</button>
                                 <button type="button" class="btn btn-primary btn-sm" onclick="stepPianoCoachNote(1, ${rhNotes.length})">
-                                    ${pianoState.coachNoteIdx < rhNotes.length - 1 ? 'Siguiente nota ▶' : '✓ Repetir o pasar al Escalón 2 →'}
+                                    ${pianoState.coachNoteIdx < rhNotes.length - 1 ? 'Siguiente nota ▶' : 'Pasar a Acordes (Mano Izq.) →'}
                                 </button>
                             </div>
                         </div>
                     ` : ''}
                 ` : `
                     <div class="piano-finder-callout">
-                        En esta parte la mano derecha descansa: ¡solo acompaña la mano izquierda! Pasá directo al Escalón 2 o 3.
+                        En esta parte la mano derecha descansa: ¡solo tocan los acordes de la mano izquierda! Pasá directo al Escalón 2.
                     </div>
                 `}
 
@@ -2499,65 +2462,7 @@ function pianoRenderStepByStepCoach(song, semitones = 0) {
             </div>
         `;
     } else if (stage === 2) {
-        // STAGE 2: Left Hand Super Easy (1 single bass key!)
-        const activeChord = lhChords[pianoState.coachChordIdx] || null;
-        let bassMidi = null;
-        let bassLabel = '';
-        if (activeChord) {
-            const shiftedRoot = pianoMod12(activeChord.rootPc + semitones);
-            const shiftedBass = activeChord.bassPc !== null ? pianoMod12(activeChord.bassPc + semitones) : null;
-            const v = pianoBuildChordVoicing(shiftedRoot, activeChord.quality, 0, shiftedBass);
-            bassMidi = v.bassMidi;
-            bassLabel = pianoPcName(pianoMod12(bassMidi), 'dual');
-            highlightMap[bassMidi] = { hand: 'left', finger: 2, isRoot: true };
-            lhFingerMap[2] = pianoPcName(pianoMod12(bassMidi), 'es');
-        }
-        stageBodyHtml = `
-            <div class="piano-coach-stage-box">
-                <div class="piano-coach-stage-head">
-                    <div>
-                        <span class="piano-coach-badge is-lh">ESCALÓN 2 DE 4 · IZQUIERDA FÁCIL (1 SOLA TECLA)</span>
-                        <h3 style="margin:4px 0 2px;font-size:1.08rem">Acompañá apretando 1 sola tecla grave (sin complicarte con 3 dedos)</h3>
-                        <p style="font-size:0.83rem;color:var(--text-muted)">
-                            Para empezar a juntar las manos sin trabarte, tu mano izquierda solo tiene que mantener apretada esta tecla verde a la izquierda del Do central.
-                        </p>
-                    </div>
-                </div>
-
-                <div class="piano-step-pills-row">
-                    ${lhChords.map((ch, cIdx) => {
-                        const rootShifted = pianoMod12((ch.bassPc !== null ? ch.bassPc : ch.rootPc) + semitones);
-                        const v = pianoBuildChordVoicing(pianoMod12(ch.rootPc + semitones), ch.quality, 0, ch.bassPc !== null ? pianoMod12(ch.bassPc + semitones) : null);
-                        return `
-                            <button type="button" class="piano-note-step-pill is-lh ${cIdx === pianoState.coachChordIdx ? 'active' : ''}"
-                                    onclick="setPianoCoachChordIdx(${cIdx}, [${v.bassMidi}])">
-                                <span class="piano-step-num">${cIdx + 1}</span>
-                                <span>Tecla <b>${esc(pianoPcName(rootShifted, 'dual'))}</b></span>
-                            </button>
-                        `;
-                    }).join('<span class="piano-step-arrow">→</span>')}
-                </div>
-
-                ${bassMidi !== null ? `
-                    <div class="piano-finder-callout is-lh">
-                        <div>
-                            <div style="font-size:0.78rem;font-weight:800;color:#10B981;text-transform:uppercase">
-                                🤚 Tecla de Mano Izquierda: ${esc(bassLabel)}
-                            </div>
-                            <div style="font-size:0.88rem;margin-top:2px">📍 <b>Dónde encontrarla:</b> ${esc(pianoDescribeKeyLocation(bassMidi))}</div>
-                        </div>
-                        <div style="display:flex;gap:6px">
-                            <button type="button" class="btn btn-secondary btn-sm" onclick="pianoPlayNote(${bassMidi}, 0, 1.8, 0.28)">🔊 Oír nota grave</button>
-                            <button type="button" class="btn btn-primary btn-sm" onclick="setPianoCoachStage(4)">Ir a Juntar Manos (Modo Fácil) ▶</button>
-                        </div>
-                    </div>
-                ` : ''}
-
-                ${pianoRenderFullKeyboardHTML(highlightMap)}
-            </div>
-        `;
-    } else if (stage === 3) {
-        // STAGE 3: Full 3-Key Left-Hand Chord + Fingering
+        // STAGE 2: Full Left-Hand Chords + Fingering
         const activeChord = lhChords[pianoState.coachChordIdx] || null;
         let chordTitle = '';
         let v = null;
@@ -2577,10 +2482,10 @@ function pianoRenderStepByStepCoach(song, semitones = 0) {
             <div class="piano-coach-stage-box">
                 <div class="piano-coach-stage-head">
                     <div>
-                        <span class="piano-coach-badge is-lh">ESCALÓN 3 DE 4 · ACORDE COMPLETO (3 TECLAS)</span>
-                        <h3 style="margin:4px 0 2px;font-size:1.08rem">Cuando ya te salga con 1 tecla, sumá las 3 teclas del acorde</h3>
+                        <span class="piano-coach-badge is-lh">ESCALÓN 2 DE 3 · ACORDES DE MANO IZQUIERDA</span>
+                        <h3 style="margin:4px 0 2px;font-size:1.08rem">Armá cada acorde completo con su posición exacta de dedos</h3>
                         <p style="font-size:0.83rem;color:var(--text-muted)">
-                            Apoyá los dedos que dicen los circulitos de las teclas verdes (<b>5 = Meñique</b>, <b>3 = Medio</b>, <b>1 = Pulgar</b>) y bajalos juntos suave.
+                            Apoyá los dedos indicados en los circulitos de las teclas verdes (<b>5 = Meñique</b>, <b>3 = Medio</b>, <b>1 = Pulgar</b>) y bajalos juntos al mismo tiempo.
                         </p>
                     </div>
                     <button type="button" class="piano-help-pill" onclick="openPianoHelpModal('inversion')">❓ ¿Qué es Inversión?</button>
@@ -2618,9 +2523,10 @@ function pianoRenderStepByStepCoach(song, semitones = 0) {
                             <div style="font-size:0.82rem;font-weight:800;color:#10B981">🤚 ${esc(chordTitle)} — Teclas: ${v.lhMidis.map(m => pianoPcName(pianoMod12(m), 'es')).join(' + ')}</div>
                             <div style="font-size:0.8rem;color:var(--text-muted)">Dedos Mano Izquierda: <b>${v.lhFingers.join(' - ')}</b> (de izquierda a derecha)</div>
                         </div>
-                        <div style="display:flex;gap:6px">
+                        <div style="display:flex;gap:6px;flex-wrap:wrap">
                             <button type="button" class="btn btn-secondary btn-sm" onclick="pianoPlayMidis([${v.lhMidis.join(',')}], true)">🎶 Arpegiar</button>
-                            <button type="button" class="btn btn-primary btn-sm" onclick="pianoPlayMidis([${v.lhMidis.join(',')}], false)">🔊 Sonar Acorde</button>
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="pianoPlayMidis([${v.lhMidis.join(',')}], false)">🔊 Sonar Acorde</button>
+                            <button type="button" class="btn btn-primary btn-sm" onclick="setPianoCoachStage(3)">Pasar a Juntar Manos ▶</button>
                         </div>
                     </div>
                 ` : ''}
@@ -2630,9 +2536,8 @@ function pianoRenderStepByStepCoach(song, semitones = 0) {
             </div>
         `;
     } else {
-        // STAGE 4: Put Both Hands Together (Visual Beat Timeline + Dual-Hand Keyboard Playback!)
+        // STAGE 3: Put Both Hands Together (Visual Beat Timeline + Dual-Hand Keyboard Playback!)
         const timeline = pianoBuildSectionTimeline(sec, semitones);
-        // Highlight first beat on static preview
         if (timeline[0]) {
             timeline[0].lhMidis.forEach(m => { highlightMap[m] = { hand: 'left', finger: null, isRoot: true }; });
             timeline[0].rhMidis.forEach(m => { highlightMap[m] = { hand: 'right', finger: null, isRoot: true }; });
@@ -2642,16 +2547,13 @@ function pianoRenderStepByStepCoach(song, semitones = 0) {
             <div class="piano-coach-stage-box">
                 <div class="piano-coach-stage-head">
                     <div>
-                        <span class="piano-coach-badge is-both">ESCALÓN 4 DE 4 · JUNTAR LAS DOS MANOS</span>
-                        <h3 style="margin:4px 0 2px;font-size:1.08rem">Mirá exactamente en qué momento caen juntas la izquierda y la derecha</h3>
+                        <span class="piano-coach-badge is-both">ESCALÓN 3 DE 3 · JUNTAR LAS DOS MANOS</span>
+                        <h3 style="margin:4px 0 2px;font-size:1.08rem">Coordiná melodía (derecha) y acordes completos (izquierda)</h3>
                         <p style="font-size:0.83rem;color:var(--text-muted)">
-                            Cada columna es un tiempo. Donde dice <b>⚡ JUNTAS</b>, bajás las dos manos al mismo tiempo. Donde la izquierda tiene <b>·</b>, solo dejás apretada la tecla anterior mientras la derecha sigue.
+                            Cada columna es un pulso. Donde dice <b>⚡ JUNTAS</b>, caen al mismo tiempo la nota de la derecha y el acorde completo de la izquierda. Donde la izquierda tiene <b>·</b>, mantenés el acorde sonando mientras la derecha avanza.
                         </p>
                     </div>
                     <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-                        <button type="button" class="piano-seg-btn is-toggle ${pianoState.easyLeftMode ? 'active' : ''}" onclick="togglePianoEasyLeft()">
-                            ${pianoState.easyLeftMode ? '☝️ Izquierda: 1 tecla fácil' : '🎹 Izquierda: Acorde 3 teclas'}
-                        </button>
                         <button type="button" class="btn btn-secondary btn-sm" onclick="pianoPlayHandsTogetherSection(${song.id}, ${pIdx}, 0.58)">
                             🐢 Reproducir Lento
                         </button>
@@ -2724,34 +2626,27 @@ function pianoRenderStepByStepCoach(song, semitones = 0) {
                 }).join('')}
             </div>
 
-            <!-- 4 Progressive Learning Stages -->
+            <!-- 3 Real Learning Stages (No shortcuts!) -->
             <div class="piano-stages-nav">
                 <button type="button" class="piano-stage-tab ${stage === 1 ? 'active' : ''}" onclick="setPianoCoachStage(1)">
                     <span class="piano-st-num">1</span>
                     <div>
                         <div class="piano-st-title">✋ Mano Derecha</div>
-                        <div class="piano-st-sub">Nota por nota</div>
+                        <div class="piano-st-sub">Melodía nota por nota</div>
                     </div>
                 </button>
                 <button type="button" class="piano-stage-tab ${stage === 2 ? 'active' : ''}" onclick="setPianoCoachStage(2)">
                     <span class="piano-st-num">2</span>
                     <div>
-                        <div class="piano-st-title">🤚 Izquierda Fácil</div>
-                        <div class="piano-st-sub">1 sola tecla</div>
+                        <div class="piano-st-title">🤚 Mano Izquierda</div>
+                        <div class="piano-st-sub">Acordes completos + dedos</div>
                     </div>
                 </button>
                 <button type="button" class="piano-stage-tab ${stage === 3 ? 'active' : ''}" onclick="setPianoCoachStage(3)">
                     <span class="piano-st-num">3</span>
                     <div>
-                        <div class="piano-st-title">🤚 Izquierda Acorde</div>
-                        <div class="piano-st-sub">3 teclas + dedos</div>
-                    </div>
-                </button>
-                <button type="button" class="piano-stage-tab ${stage === 4 ? 'active' : ''}" onclick="setPianoCoachStage(4)">
-                    <span class="piano-st-num">4</span>
-                    <div>
-                        <div class="piano-st-title">🙌 Juntar Manos</div>
-                        <div class="piano-st-sub">Cuándo caen juntas</div>
+                        <div class="piano-st-title">🙌 Juntar las Dos Manos</div>
+                        <div class="piano-st-sub">Melodía + Acordes reales</div>
                     </div>
                 </button>
             </div>
@@ -2805,7 +2700,7 @@ function stepPianoCoachNote(delta, total) {
     if (next >= total) {
         pianoState.coachStage = 2;
         pianoState.coachNoteIdx = 0;
-        showToast('👏 ¡Pasamos al Escalón 2: Mano Izquierda Fácil!');
+        showToast('🎹 ¡Pasamos al Escalón 2: Acordes de Mano Izquierda!');
         pianoPaintWorkspace();
         return;
     }
@@ -3027,7 +2922,7 @@ function openPianoHelpModal(topic = 'quickstart') {
                     </div>
                 </div>
                 <p style="font-size:0.83rem;color:var(--text-muted)">
-                    <b>¿Necesito usar inversiones hoy mismo?</b> ¡No! Al principio podés usar siempre la posición <b>Fundamental</b> (o incluso <b>1 sola tecla en Modo Fácil</b>). Las inversiones están ahí para cuando quieras que tu mano viaje menos.
+                    <b>Tip:</b> Podés arrancar tocando cada acorde en posición <b>Fundamental</b> y pasar a <b>1ª o 2ª Inversión</b> en cuanto quieras enlazar los acordes con el mínimo movimiento de dedos.
                 </p>
             </div>
         `;
@@ -3039,18 +2934,18 @@ function openPianoHelpModal(topic = 'quickstart') {
                     Es simplemente un relojito que hace <b>"TUC - tic - tic"</b> a velocidad constante para ayudarte a no acelerar en las partes fáciles ni frenarte en las difíciles.
                 </div>
                 <div class="piano-cheat-mini">
-                    <b>🛑 Regla de Oro #1: NUNCA lo prendas al principio</b><br>
-                    Cuando recién estás buscando dónde quedan las teclas (Escalones 1, 2 y 3), <b>dejá el metrónomo APAGADO</b>. Si lo prendés antes de saber qué teclas tocar, solo te va a apurar y frustrar.
+                    <b>🛑 Regla de Oro #1: NUNCA lo prendas mientras buscás las teclas</b><br>
+                    Cuando recién estás memorizando la melodía o los acordes (Escalones 1 y 2), <b>dejá el metrónomo APAGADO</b>. Prendelo recién cuando tus manos ya sepan a qué teclas ir.
                 </div>
                 <div class="piano-cheat-mini">
                     <b>💃 Regla #2: ¿Qué significa <code>3/4</code> y los circulitos <code>1 - 2 - 3</code>?</b><br>
                     Canciones como <i>In The Pool</i> o <i>El Castillo Vagabundo</i> tienen ritmo de vals (se cuentan de a tres):<br>
-                    • El circulito <b>1 (Rosa / sonido más agudo "TUC")</b> es el <b>pulso fuerte</b>: casi siempre ahí es donde cae el acorde de tu mano izquierda.<br>
-                    • Los circulitos <b>2 y 3 ("tic - tic")</b> son los pulsos suaves que completan el balanceo: <i>"UN - dos - tres, UN - dos - tres"</i>.
+                    • El circulito <b>1 (Rosa / sonido más agudo "TUC")</b> es el <b>pulso fuerte</b>: casi siempre ahí es donde entra el acorde de tu mano izquierda.<br>
+                    • Los circulitos <b>2 y 3 ("tic - tic")</b> son los pulsos que completan el compás: <i>"UN - dos - tres, UN - dos - tres"</i>.
                 </div>
                 <div class="piano-cheat-mini">
                     <b>🐢 Regla #3: ¿Qué es BPM y cómo empezar?</b><br>
-                    <b>BPM</b> = golpes por minuto (60 BPM = 1 golpe por segundo). Si la canción original va a <code>84 BPM</code>, cuando prendas el metrónomo por primera vez bajalo con el botón <b>"- Lento"</b> a <code>55 o 60 BPM</code>. Recién cuando te salga cómoda sin equivocarte, subilo de a poquito.
+                    <b>BPM</b> = golpes por minuto (60 BPM = 1 golpe por segundo). Si la canción original va a <code>84 BPM</code>, empezá bajándolo con <b>"- Lento"</b> a <code>55 o 60 BPM</code>, y subilo gradualmente a medida que te salga limpio.
                 </div>
             </div>
         `;
@@ -3058,25 +2953,21 @@ function openPianoHelpModal(topic = 'quickstart') {
         contentHtml = `
             <div style="display:flex;flex-direction:column;gap:12px;font-size:0.9rem;line-height:1.6">
                 <div style="background:var(--primary-light);padding:14px 16px;border-radius:12px;border-left:4px solid var(--primary)">
-                    <b>Cómo aprender cualquier canción desde cero absoluto (sin saber leer partituras)</b><br>
-                    No intentes tocar toda la canción ni usar las dos manos de entrada. Usá el modo <b>🎯 Aprender Paso a Paso</b> que divide cada canción en partes chiquitas de 5 segundos:
+                    <b>Cómo sacar una canción de verdad paso a paso (sin atajos)</b><br>
+                    Los pianistas siempre estudian <b>manos separadas primero</b> y recién después las juntan, usando los 3 escalones de cada parte:
                 </div>
-                <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px">
                     <div class="piano-cheat-mini">
-                        <b>Paso 1 · ✋ Solo Mano Derecha</b><br>
-                        La app te ilumina <b>1 sola tecla rosa a la vez</b> y te escribe con palabras dónde encontrarla (ej. <i>"negra del medio del grupo de 3 negras"</i>). Repetí esa frase corta 4 o 5 veces hasta no dudar.
+                        <b>Escalón 1 · ✋ Mano Derecha</b><br>
+                        La app te ilumina cada nota de la melodía y su ubicación física en el teclado. Repetí la frase hasta que tu mano derecha vaya sola sin dudar.
                     </div>
                     <div class="piano-cheat-mini">
-                        <b>Paso 2 · 🤚 Izquierda Fácil (1 tecla)</b><br>
-                        En vez de sufrir con acordes de 3 dedos el primer día, el Escalón 2 te marca <b>1 sola tecla verde grave</b>. Solo la mantenés apretada.
+                        <b>Escalón 2 · 🤚 Acordes Reales (MI)</b><br>
+                        Practicá los acordes completos de la mano izquierda respetando la digitación (<code>5 - 3 - 1</code>) y probando inversiones para enlazarlos sin saltos bruscos.
                     </div>
                     <div class="piano-cheat-mini">
-                        <b>Paso 3 · 🙌 Juntar Manos en Cámara Lenta</b><br>
-                        En el Escalón 4 tenés cuadritos que dicen <b>⚡ JUNTAS</b> cuando ambas manos bajan a la vez. Dale a <b>🐢 Reproducir Lento</b> para ver y oír cómo encajan.
-                    </div>
-                    <div class="piano-cheat-mini">
-                        <b>Paso 4 · 🎹 Subir a Acordes de 3 teclas</b><br>
-                        Recién cuando te salga fluida con 1 tecla en la izquierda, pasá al Escalón 3 para cambiar esa tecla por el acorde completo de 3 dedos (<code>5 - 3 - 1</code>).
+                        <b>Escalón 3 · 🙌 Juntar Ambas Manos</b><br>
+                        Mirá las columnas con <b>⚡ JUNTAS</b> para ver en qué nota exacta cae cada acorde. Usá <b>🐢 Reproducir Lento</b>, sacala despacio y después subí a velocidad real.
                     </div>
                 </div>
             </div>
@@ -3122,7 +3013,6 @@ window.cleanupPianoResources = cleanupPianoResources;
 window.switchPianoSubTab = switchPianoSubTab;
 window.setPianoNotation = setPianoNotation;
 window.setPianoDiagramHand = setPianoDiagramHand;
-window.togglePianoEasyLeft = togglePianoEasyLeft;
 window.togglePianoInspectorOpen = togglePianoInspectorOpen;
 window.selectPianoSong = selectPianoSong;
 window.setPianoSongFilter = setPianoSongFilter;

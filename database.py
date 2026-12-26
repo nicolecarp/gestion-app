@@ -2899,6 +2899,26 @@ def seed_default_finance(conn):
 
         conn.execute("INSERT OR REPLACE INTO config (key, value) VALUES ('seed_piano_full_songs_v2', '1')")
 
+    # Remove easy 1-note shortcuts from seeded piano songs ("no shortcuts!")
+    if not conn.execute("SELECT value FROM config WHERE key='clean_piano_no_easy_shortcuts_v1'").fetchone():
+        conn.execute("""
+            UPDATE piano_songs
+            SET notes = 'Mano derecha: ubicá el Do central, subí una octava al siguiente Do y arrancá en el Sol# que está un poco más arriba [00:57]. Tocá suave con pedal de sustain cambiando limpio en cada acorde de la mano izquierda.'
+            WHERE title = 'In The Pool'
+        """)
+        conn.execute("""
+            UPDATE piano_songs
+            SET title = 'Gymnopédie No. 1',
+                notes = 'Compás 3/4 lento y expresivo (72 BPM): ideal para practicar el control de acordes de séptima mayor (maj7) y la dinámica suave.'
+            WHERE title LIKE 'Gymnopédie No. 1%'
+        """)
+        conn.execute("""
+            UPDATE piano_songs
+            SET notes = 'Vals en compás 3/4 (contá 1 - 2 - 3 marcando el acorde de mano izquierda en el pulso 1).'
+            WHERE title LIKE '%Castillo Vagabundo%'
+        """)
+        conn.execute("INSERT OR REPLACE INTO config (key, value) VALUES ('clean_piano_no_easy_shortcuts_v1', '1')")
+
     conn.commit()
 
 

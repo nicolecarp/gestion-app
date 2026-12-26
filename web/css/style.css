@@ -5026,3 +5026,16 @@ tr:hover td { background: var(--bg); }
         grid-template-columns: 1fr 1fr;
     }
 }
+
+
+.piano-rec-inv-tag {
+    display: inline-block;
+    background: rgba(16, 185, 129, 0.16);
+    color: #059669;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-weight: 700;
+}
+[data-theme="dark"] .piano-rec-inv-tag {
+    color: #34D399;
+}

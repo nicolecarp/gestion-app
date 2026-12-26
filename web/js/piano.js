@@ -54,6 +54,8 @@ const pianoState = {
     notation: localStorage.getItem('nicole_piano_notation') || 'dual', // 'dual' | 'es' | 'en'
     handMode: localStorage.getItem('nicole_piano_hand') || 'both', // 'left' | 'right' | 'both'
     diagramHand: localStorage.getItem('nicole_piano_diag_hand') || 'left', // 'left' | 'right'
+    autoVoiceLeading: localStorage.getItem('nicole_piano_autovl') !== '0', // Automatic recommended inversion ON by default!
+    manualInvOverride: null,
     sustain: true,
     // Chord Explorer state
     rootPc: 9,          // Default: La / A (matches In The Pool!)
@@ -731,20 +733,104 @@ function pianoRenderCifraHtml(cifraText, semitoneShift = 0) {
     return `<div class="piano-cifra-sheet" id="pianoCifraSheet">${out.join('')}</div>`;
 }
 
+// ===================== SMART AUTO-VOICE-LEADING (WHICH INVERSION TO PLAY!) =====================
+function pianoComputeRecommendedInversions(chordList, hand = 'left') {
+    // Given an ordered list of parsed chords (already transposed), computes the smoothest inversion
+    // for each chord so the hand barely moves, plus a plain-Spanish finger transition explanation!
+    const results = [];
+    const byEnKey = {};
+    const invLabels = ['Fundamental', '1ª Inversión', '2ª Inversión', '3ª Inversión'];
+
+    let prevMidis = null;
+    let prevTitle = '';
+
+    for (let idx = 0; idx < chordList.length; idx++) {
+        const ch = chordList[idx];
+        const enSym = pianoFormatChordSymbol(ch, 0, 'en');
+        const esTitle = pianoFormatChordSymbol(ch, 0, 'es');
+        const baseV = pianoBuildChordVoicing(ch.rootPc, ch.quality, 0, ch.bassPc);
+        const maxInv = baseV.maxInversions;
+
+        let bestInv = 0;
+        let bestMidis = hand === 'left' ? baseV.lhMidis : baseV.rhMidis;
+        let bestVoicing = baseV;
+        let moveTip = 'Primer acorde de referencia: tocalo en Posición Fundamental (sin invertir).';
+
+        if (idx > 0 && prevMidis && prevMidis.length > 0) {
+            let bestScore = Infinity;
+            for (let inv = 0; inv < maxInv; inv++) {
+                const candV = pianoBuildChordVoicing(ch.rootPc, ch.quality, inv, ch.bassPc);
+                const candMidis = hand === 'left' ? candV.lhMidis : candV.rhMidis;
+                // Measure total finger travel + reward shared keys that stay completely still
+                const len = Math.min(prevMidis.length, candMidis.length);
+                let dist = 0;
+                for (let k = 0; k < len; k++) {
+                    dist += Math.abs(candMidis[k] - prevMidis[k]);
+                }
+                const prevCenter = prevMidis.reduce((a, b) => a + b, 0) / prevMidis.length;
+                const candCenter = candMidis.reduce((a, b) => a + b, 0) / candMidis.length;
+                dist += Math.abs(candCenter - prevCenter) * 1.2;
+                const sharedCount = candMidis.filter(m => prevMidis.includes(m)).length;
+                const score = dist - (sharedCount * 2.5);
+                if (score < bestScore) {
+                    bestScore = score;
+                    bestInv = inv;
+                    bestMidis = candMidis;
+                    bestVoicing = candV;
+                }
+            }
+
+            const sharedMidis = bestMidis.filter(m => prevMidis.includes(m));
+            const movedTargetMidis = bestMidis.filter(m => !prevMidis.includes(m));
+            const movedFromMidis = prevMidis.filter(m => !bestMidis.includes(m));
+
+            if (prevMidis.length === bestMidis.length && sharedMidis.length === bestMidis.length) {
+                moveTip = `Mismas teclas exactas que ${prevTitle}: no movés ningún dedo.`;
+            } else if (sharedMidis.length > 0) {
+                const keptNames = sharedMidis.map(m => PIANO_NOTES[pianoMod12(m)].es).join(' y ');
+                const pairs = movedTargetMidis.map((tm, pIdx) => {
+                    const fm = movedFromMidis[pIdx];
+                    return fm !== undefined
+                        ? `${PIANO_NOTES[pianoMod12(fm)].es} → ${PIANO_NOTES[pianoMod12(tm)].es}`
+                        : PIANO_NOTES[pianoMod12(tm)].es;
+                }).join(', ');
+                moveTip = ` viniendo de ${prevTitle}: dejás quietos ${keptNames} en el mismo lugar y solo movés ${pairs}.`;
+            } else {
+                const targetNames = bestMidis.map(m => PIANO_NOTES[pianoMod12(m)].es).join(' - ');
+                moveTip = ` viniendo de ${prevTitle}: desplazás la mano apenas al lado (${targetNames}) sin dar un salto largo.`;
+            }
+        }
+
+        const item = {
+            chord: ch,
+            enSym,
+            esTitle,
+            recommendedInv: bestInv,
+            recommendedLabel: invLabels[bestInv] || `Inv. ${bestInv}`,
+            voicing: bestVoicing,
+            midis: bestMidis,
+            moveTip
+        };
+        results.push(item);
+        if (!byEnKey[enSym]) {
+            byEnKey[enSym] = item;
+        }
+        prevMidis = bestMidis;
+        prevTitle = esTitle;
+    }
+
+    return { list: results, byEnKey };
+}
+
 // ===================== MINI SVG KEYBOARD FOR SONG CHORD CARDS (CIFRACLUB STYLE) =====================
-function pianoRenderMiniChordDiagramSVG(parsedChord, hand = 'left', easySingleNote = false) {
-    const v = pianoBuildChordVoicing(parsedChord.rootPc, parsedChord.quality, 0, parsedChord.bassPc);
+function pianoRenderMiniChordDiagramSVG(parsedChord, hand = 'left', inversion = 0) {
+    const v = pianoBuildChordVoicing(parsedChord.rootPc, parsedChord.quality, inversion, parsedChord.bassPc);
     let activeMidis = [];
     let fingerMap = {};
 
     if (hand === 'left') {
-        if (easySingleNote) {
-            activeMidis = [v.bassMidi];
-            fingerMap[v.bassMidi] = '1';
-        } else {
-            activeMidis = v.lhMidis;
-            v.lhMidis.forEach((m, i) => { fingerMap[m] = String(v.lhFingers[i]); });
-        }
+        activeMidis = v.lhMidis;
+        v.lhMidis.forEach((m, i) => { fingerMap[m] = String(v.lhFingers[i]); });
     } else {
         activeMidis = v.rhMidis;
         v.rhMidis.forEach((m, i) => { fingerMap[m] = String(v.rhFingers[i]); });
@@ -1108,6 +1194,8 @@ function pianoRenderSongbookTab() {
 
     const uniqueChords = pianoExtractUniqueChordsFromSong(activeSong, semitones);
     const diagHand = pianoState.diagramHand || 'left';
+    const recMapObj = pianoComputeRecommendedInversions(uniqueChords, diagHand);
+    const invNamesShort = ['Fundamental', '1ª Inversión', '2ª Inversión', '3ª Inversión'];
 
     // Mini chord cards strip (CifraClub top chord gallery!)
     const chordCardsHtml = uniqueChords.length ? `
@@ -1115,9 +1203,16 @@ function pianoRenderSongbookTab() {
             <div class="piano-song-chords-header">
                 <div>
                     <span class="piano-section-kicker">ACORDES DE LA CANCIÓN (${uniqueChords.length})</span>
-                    <span class="piano-section-subhint">Tocá cualquiera para escucharlo y ver sus inversiones arriba/abajo</span>
+                    <span class="piano-section-subhint">
+                        ${pianoState.autoVoiceLeading
+                            ? '✨ La app ya eligió automáticamente la mejor inversión de cada acorde para que tu mano casi no salte'
+                            : '🧱 Mostrando todos los acordes en Posición Fundamental (sin invertir)'}
+                    </span>
                 </div>
                 <div class="piano-diag-controls">
+                    <button type="button" class="piano-seg-btn is-toggle ${pianoState.autoVoiceLeading ? 'active' : ''}" onclick="togglePianoAutoVoiceLeading()" title="Elige sola qué inversión te conviene tocar en cada acorde para mover lo menos posible los dedos">
+                        ${pianoState.autoVoiceLeading ? '✨ Inversión recomendada automática: ON' : '🧱 Todo en Fundamental (Click para auto-invertir)'}
+                    </button>
                     <div class="piano-seg-group">
                         <button type="button" class="piano-seg-btn ${diagHand === 'left' ? 'active' : ''}" onclick="setPianoDiagramHand('left')">🤚 Mano Izq.</button>
                         <button type="button" class="piano-seg-btn ${diagHand === 'right' ? 'active' : ''}" onclick="setPianoDiagramHand('right')">✋ Mano Der.</button>
@@ -1126,14 +1221,19 @@ function pianoRenderSongbookTab() {
             </div>
             <div class="piano-mini-chords-grid">
                 ${uniqueChords.map(ch => {
-                    const diag = pianoRenderMiniChordDiagramSVG(ch, diagHand, false);
                     const enSym = pianoFormatChordSymbol(ch, 0, 'en');
+                    const recInfo = recMapObj.byEnKey[enSym];
+                    const usedInv = (pianoState.autoVoiceLeading && recInfo) ? recInfo.recommendedInv : 0;
+                    const diag = pianoRenderMiniChordDiagramSVG(ch, diagHand, usedInv);
                     const titleSym = pianoFormatChordSymbol(ch, 0, pianoState.notation);
                     const isInspected = pianoState.inspectorChordStr === enSym;
+                    const posLabel = invNamesShort[usedInv] || `Inv. ${usedInv}`;
                     return `
-                        <div class="piano-mini-chord-card ${isInspected ? 'is-selected' : ''}" onclick="pianoInspectAndPlayChord('${esc(enSym)}')">
+                        <div class="piano-mini-chord-card ${isInspected ? 'is-selected' : ''}" onclick="pianoInspectAndPlayChord('${esc(enSym)}', false, ${usedInv})">
                             <div class="piano-mini-chord-title">${esc(titleSym)}</div>
-                            <div class="piano-mini-chord-type">${esc(ch.typeObj.label)}</div>
+                            <div class="piano-mini-chord-type">
+                                ${usedInv > 0 ? `<span class="piano-rec-inv-tag">⭐ ${esc(posLabel)}</span>` : esc(posLabel)}
+                            </div>
                             ${diag.svg}
                             <div class="piano-mini-chord-notes">${esc(diag.noteNamesList)}</div>
                             <div class="piano-mini-chord-fingers">
@@ -1148,7 +1248,8 @@ function pianoRenderSongbookTab() {
 
     // Interactive Sticky/Collapsible Inspector Keyboard for the clicked chord in the song!
     const inspParsed = pianoParseChord(pianoState.inspectorChordStr) || uniqueChords[0] || pianoParseChord('A');
-    const inspectorHtml = inspParsed ? pianoRenderSongChordInspector(inspParsed) : '';
+    const inspEn = inspParsed ? pianoFormatChordSymbol(inspParsed, 0, 'en') : '';
+    const inspectorHtml = inspParsed ? pianoRenderSongChordInspector(inspParsed, recMapObj.byEnKey[inspEn] || null) : '';
 
     // Structured Sections (Mano Derecha + Mano Izquierda + Cómo se juntan)
     const sections = Array.isArray(activeSong.sections) ? activeSong.sections : [];
@@ -1338,8 +1439,12 @@ function pianoRenderSongbookTab() {
 }
 
 // Detailed chord + keyboard + finger placement inspector inside Songbook!
-function pianoRenderSongChordInspector(parsedChord) {
-    const v = pianoBuildChordVoicing(parsedChord.rootPc, parsedChord.quality, pianoState.inversion, parsedChord.bassPc);
+function pianoRenderSongChordInspector(parsedChord, recInfo = null) {
+    const recInv = recInfo ? recInfo.recommendedInv : 0;
+    const activeInv = pianoState.manualInvOverride !== null
+        ? pianoState.manualInvOverride
+        : (pianoState.autoVoiceLeading ? recInv : 0);
+    const v = pianoBuildChordVoicing(parsedChord.rootPc, parsedChord.quality, activeInv, parsedChord.bassPc);
     const titleDual = pianoFormatChordSymbol(parsedChord, 0, 'dual');
     const enRaw = pianoFormatChordSymbol(parsedChord, 0, 'en');
 
@@ -1354,7 +1459,6 @@ function pianoRenderSongChordInspector(parsedChord) {
             lhFingerMap[f] = pianoPcName(pianoMod12(m), pianoState.notation === 'en' ? 'en' : 'es');
         });
     } else {
-        // Show bass note softly in left hand + full chord in right hand so she sees both!
         highlightMap[v.bassMidi] = { hand: 'left', finger: 5, isRoot: true };
         lhFingerMap[5] = pianoPcName(pianoMod12(v.bassMidi), pianoState.notation === 'en' ? 'en' : 'es');
         v.rhMidis.forEach((m, idx) => {
@@ -1374,8 +1478,8 @@ function pianoRenderSongChordInspector(parsedChord) {
                     <span style="font-size:0.8rem;color:var(--text-muted)">${esc(v.typeObj.desc)}</span>
                 </div>
                 <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-                    <button type="button" class="btn btn-primary btn-sm" onclick="pianoInspectAndPlayChord('${esc(enRaw)}', false)">🔊 Acorde</button>
-                    <button type="button" class="btn btn-secondary btn-sm" onclick="pianoInspectAndPlayChord('${esc(enRaw)}', true)">🎶 Arpegiar</button>
+                    <button type="button" class="btn btn-primary btn-sm" onclick="pianoInspectAndPlayChord('${esc(enRaw)}', false, ${v.inversion})">🔊 Acorde</button>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="pianoInspectAndPlayChord('${esc(enRaw)}', true, ${v.inversion})">🎶 Arpegiar</button>
                     <button type="button" class="btn btn-ghost btn-sm" onclick="togglePianoInspectorOpen()">
                         ${pianoState.inspectorOpen ? 'Ocultar teclado ▲' : 'Ver teclado y dedos ▼'}
                     </button>
@@ -1383,18 +1487,20 @@ function pianoRenderSongChordInspector(parsedChord) {
             </div>
             ${pianoState.inspectorOpen ? `
                 <div class="piano-inv-strip">
-                    <span style="font-size:0.78rem;color:var(--text-muted);font-weight:600">Posición / Inversión:</span>
+                    <span style="font-size:0.78rem;color:var(--text-muted);font-weight:600">¿Qué posición tocar?:</span>
                     ${Array.from({ length: v.maxInversions }, (_, idx) => `
                         <button type="button" class="piano-inv-pill ${v.inversion === idx ? 'active' : ''}"
                                 onclick="setPianoInspectorInversion(${idx}, '${esc(enRaw)}')">
-                            ${invNames[idx] || ('Inv. ' + idx)}
+                            ${idx === recInv ? '⭐ ' : ''}${invNames[idx] || ('Inv. ' + idx)}${idx === recInv ? ' (Recomendada)' : ''}
                         </button>
                     `).join('')}
-                    <button type="button" class="piano-help-pill" onclick="openPianoHelpModal('inversion')">❓ ¿Qué es inversión?</button>
-                    <span style="font-size:0.75rem;color:var(--text-muted);margin-left:auto">
-                        💡 Los números en las teclas indican qué dedo apoyar (1=Pulgar … 5=Meñique)
-                    </span>
+                    <button type="button" class="piano-help-pill" onclick="openPianoHelpModal('inversion')">❓ ¿Por qué esta?</button>
                 </div>
+                ${recInfo ? `
+                    <div style="font-size:0.81rem;background:var(--bg);padding:8px 12px;border-radius:9px;border-left:3px solid #10B981;margin-bottom:8px">
+                        🎯 <b>Por qué te conviene ${esc(recInfo.recommendedLabel)}:</b> ${esc(recInfo.moveTip)}
+                    </div>
+                ` : ''}
                 ${pianoRenderFullKeyboardHTML(highlightMap)}
                 ${pianoRenderHandsSVG(lhFingerMap, rhFingerMap)}
             ` : ''}
@@ -1796,16 +1902,36 @@ async function savePianoSongTranspose(songId, semitones) {
     }
 }
 
-function pianoInspectAndPlayChord(chordStr, arpeggio = false) {
+function togglePianoAutoVoiceLeading() {
+    pianoState.autoVoiceLeading = !pianoState.autoVoiceLeading;
+    pianoState.manualInvOverride = null;
+    localStorage.setItem('nicole_piano_autovl', pianoState.autoVoiceLeading ? '1' : '0');
+    pianoPaintWorkspace();
+}
+
+function pianoInspectAndPlayChord(chordStr, arpeggio = false, explicitInv = null) {
     const parsed = pianoParseChord(chordStr);
     if (!parsed) return;
     const prevStr = pianoState.inspectorChordStr;
     pianoState.inspectorChordStr = pianoFormatChordSymbol(parsed, 0, 'en');
-    if (prevStr !== pianoState.inspectorChordStr) {
-        pianoState.inversion = 0;
+    if (explicitInv !== null) {
+        pianoState.manualInvOverride = explicitInv;
+    } else if (prevStr !== pianoState.inspectorChordStr) {
+        pianoState.manualInvOverride = null;
     }
+    const activeSong = pianoState.songs.find(s => s.id === pianoState.selectedSongId);
+    let useInv = pianoState.manualInvOverride !== null ? pianoState.manualInvOverride : 0;
+    if (pianoState.manualInvOverride === null && pianoState.autoVoiceLeading && activeSong) {
+        const semitones = pianoState.liveTranspose !== null ? pianoState.liveTranspose : (activeSong.transpose_semitones || 0);
+        const uniqueChords = pianoExtractUniqueChordsFromSong(activeSong, semitones);
+        const recObj = pianoComputeRecommendedInversions(uniqueChords, pianoState.diagramHand || 'left');
+        if (recObj.byEnKey[pianoState.inspectorChordStr]) {
+            useInv = recObj.byEnKey[pianoState.inspectorChordStr].recommendedInv;
+        }
+    }
+    pianoState.inversion = useInv;
     pianoState.inspectorOpen = true;
-    const v = pianoBuildChordVoicing(parsed.rootPc, parsed.quality, pianoState.inversion, parsed.bassPc);
+    const v = pianoBuildChordVoicing(parsed.rootPc, parsed.quality, useInv, parsed.bassPc);
     let midis = [];
     if (pianoState.diagramHand === 'left') {
         midis = v.lhMidis;
@@ -1817,8 +1943,8 @@ function pianoInspectAndPlayChord(chordStr, arpeggio = false) {
 }
 
 function setPianoInspectorInversion(inv, chordStr) {
-    pianoState.inversion = inv;
-    pianoInspectAndPlayChord(chordStr, false);
+    pianoState.manualInvOverride = inv;
+    pianoInspectAndPlayChord(chordStr, false, inv);
 }
 
 function pianoPlaySectionRH(songId, secIdx) {
@@ -2314,8 +2440,22 @@ async function deletePianoProgressionUI(id) {
 }
 
 // ===================== INTERACTIVE STEP-BY-STEP COACH & FULL SONG PLAYER =====================
-function pianoBuildSectionTimeline(sec, semitones = 0) {
-    // Returns array of playable beat steps: { beatLabel, rhDisplay, lhDisplay, rhMidis, lhMidis, together }
+function pianoBuildSectionTimeline(sec, semitones = 0, song = null) {
+    // Compute recommended voice-leading inversions across the song so Stage 3 & Full Play use smooth chords!
+    let recByEn = {};
+    if (pianoState.autoVoiceLeading && song) {
+        const uniq = pianoExtractUniqueChordsFromSong(song, semitones);
+        recByEn = pianoComputeRecommendedInversions(uniq, 'left').byEnKey;
+    }
+
+    const resolveChordVoicing = (parsedLh) => {
+        const shiftedRoot = pianoMod12(parsedLh.rootPc + semitones);
+        const shiftedBass = parsedLh.bassPc !== null ? pianoMod12(parsedLh.bassPc + semitones) : null;
+        const shiftedEn = pianoFormatChordSymbol(parsedLh, semitones, 'en');
+        const inv = (pianoState.autoVoiceLeading && recByEn[shiftedEn]) ? recByEn[shiftedEn].recommendedInv : 0;
+        return pianoBuildChordVoicing(shiftedRoot, parsedLh.quality, inv, shiftedBass);
+    };
+
     if (Array.isArray(sec.beats) && sec.beats.length > 0) {
         return sec.beats.map((b, idx) => {
             const rhNotes = pianoExtractPhraseNotes(b.rh || '', semitones);
@@ -2324,9 +2464,7 @@ function pianoBuildSectionTimeline(sec, semitones = 0) {
             let lhDisp = b.lh || '—';
             const parsedLh = pianoParseChord(b.lh || '');
             if (parsedLh) {
-                const shiftedRoot = pianoMod12(parsedLh.rootPc + semitones);
-                const shiftedBass = parsedLh.bassPc !== null ? pianoMod12(parsedLh.bassPc + semitones) : null;
-                const v = pianoBuildChordVoicing(shiftedRoot, parsedLh.quality, 0, shiftedBass);
+                const v = resolveChordVoicing(parsedLh);
                 lhMidis = v.lhMidis;
                 lhDisp = pianoFormatChordSymbol(parsedLh, semitones, pianoState.notation);
             }
@@ -2358,9 +2496,7 @@ function pianoBuildSectionTimeline(sec, semitones = 0) {
         let lhMidis = [];
         let lhDisp = i === 0 ? '—' : '·';
         if (chordToTrigger) {
-            const shiftedRoot = pianoMod12(chordToTrigger.rootPc + semitones);
-            const shiftedBass = chordToTrigger.bassPc !== null ? pianoMod12(chordToTrigger.bassPc + semitones) : null;
-            const v = pianoBuildChordVoicing(shiftedRoot, chordToTrigger.quality, 0, shiftedBass);
+            const v = resolveChordVoicing(chordToTrigger);
             lhMidis = v.lhMidis;
             lhDisp = pianoFormatChordSymbol(chordToTrigger, semitones, pianoState.notation);
         }
@@ -2462,14 +2598,34 @@ function pianoRenderStepByStepCoach(song, semitones = 0) {
             </div>
         `;
     } else if (stage === 2) {
-        // STAGE 2: Full Left-Hand Chords + Fingering
+        // STAGE 2: Full Left-Hand Chords + Auto-Recommended Inversion & Transition Tip!
+        const allSongChords = pianoExtractUniqueChordsFromSong(song, semitones);
+        const shiftedPartChords = lhChords.map(ch => ({
+            ...ch,
+            rootPc: pianoMod12(ch.rootPc + semitones),
+            bassPc: ch.bassPc !== null ? pianoMod12(ch.bassPc + semitones) : null
+        }));
+        // Compute voice-leading across the part (anchored to the song's first chord so Part 2/3 also connect smoothly!)
+        const anchorPlusPart = allSongChords.length > 0 && shiftedPartChords.length > 0 &&
+            (allSongChords[0].rootPc !== shiftedPartChords[0].rootPc || allSongChords[0].quality !== shiftedPartChords[0].quality)
+            ? [allSongChords[0], ...shiftedPartChords]
+            : shiftedPartChords;
+        const solvedList = pianoComputeRecommendedInversions(anchorPlusPart, 'left').list;
+        const partRecList = anchorPlusPart.length > shiftedPartChords.length ? solvedList.slice(1) : solvedList;
+
         const activeChord = lhChords[pianoState.coachChordIdx] || null;
+        const activeRec = partRecList[pianoState.coachChordIdx] || null;
+        const recInv = activeRec ? activeRec.recommendedInv : 0;
+        const usedInv = pianoState.manualInvOverride !== null
+            ? pianoState.manualInvOverride
+            : (pianoState.autoVoiceLeading ? recInv : 0);
+
         let chordTitle = '';
         let v = null;
         if (activeChord) {
             const shiftedRoot = pianoMod12(activeChord.rootPc + semitones);
             const shiftedBass = activeChord.bassPc !== null ? pianoMod12(activeChord.bassPc + semitones) : null;
-            v = pianoBuildChordVoicing(shiftedRoot, activeChord.quality, pianoState.inversion, shiftedBass);
+            v = pianoBuildChordVoicing(shiftedRoot, activeChord.quality, usedInv, shiftedBass);
             chordTitle = pianoFormatChordSymbol(activeChord, semitones, 'dual');
             v.lhMidis.forEach((m, idx) => {
                 const f = v.lhFingers[idx];
@@ -2477,29 +2633,36 @@ function pianoRenderStepByStepCoach(song, semitones = 0) {
                 lhFingerMap[f] = pianoPcName(pianoMod12(m), 'es');
             });
         }
-        const invNames = ['Fundamental (Normal)', '1ª Inversión', '2ª Inversión'];
+        const invNames = ['Fundamental', '1ª Inversión', '2ª Inversión', '3ª Inversión'];
         stageBodyHtml = `
             <div class="piano-coach-stage-box">
                 <div class="piano-coach-stage-head">
                     <div>
                         <span class="piano-coach-badge is-lh">ESCALÓN 2 DE 3 · ACORDES DE MANO IZQUIERDA</span>
-                        <h3 style="margin:4px 0 2px;font-size:1.08rem">Armá cada acorde completo con su posición exacta de dedos</h3>
+                        <h3 style="margin:4px 0 2px;font-size:1.08rem">La app ya te marca con ⭐ qué inversión tocar para no saltar la mano</h3>
                         <p style="font-size:0.83rem;color:var(--text-muted)">
-                            Apoyá los dedos indicados en los circulitos de las teclas verdes (<b>5 = Meñique</b>, <b>3 = Medio</b>, <b>1 = Pulgar</b>) y bajalos juntos al mismo tiempo.
+                            No tenés que adivinar: dejá seleccionada la opción con <b>⭐ Recomendada</b> y apoyá los dedos que dicen las teclas verdes.
                         </p>
                     </div>
-                    <button type="button" class="piano-help-pill" onclick="openPianoHelpModal('inversion')">❓ ¿Qué es Inversión?</button>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap">
+                        <button type="button" class="piano-seg-btn is-toggle ${pianoState.autoVoiceLeading ? 'active' : ''}" onclick="togglePianoAutoVoiceLeading()">
+                            ${pianoState.autoVoiceLeading ? '✨ Auto-Inversión Cómoda: ON' : '🧱 Modo Todo Fundamental'}
+                        </button>
+                        <button type="button" class="piano-help-pill" onclick="openPianoHelpModal('inversion')">❓ ¿Por qué?</button>
+                    </div>
                 </div>
 
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
                     <div class="piano-step-pills-row" style="margin:0">
                         ${lhChords.map((ch, cIdx) => {
-                            const vo = pianoBuildChordVoicing(pianoMod12(ch.rootPc + semitones), ch.quality, 0, ch.bassPc !== null ? pianoMod12(ch.bassPc + semitones) : null);
+                            const rItem = partRecList[cIdx];
+                            const cInv = (pianoState.autoVoiceLeading && rItem) ? rItem.recommendedInv : 0;
+                            const vo = pianoBuildChordVoicing(pianoMod12(ch.rootPc + semitones), ch.quality, cInv, ch.bassPc !== null ? pianoMod12(ch.bassPc + semitones) : null);
                             return `
                                 <button type="button" class="piano-note-step-pill is-lh ${cIdx === pianoState.coachChordIdx ? 'active' : ''}"
                                         onclick="setPianoCoachChordIdx(${cIdx}, [${vo.lhMidis.join(',')}])">
                                     <span class="piano-step-num">${cIdx + 1}</span>
-                                    <span>Acorde <b>${esc(pianoFormatChordSymbol(ch, semitones, 'dual'))}</b></span>
+                                    <span><b>${esc(pianoFormatChordSymbol(ch, semitones, 'dual'))}</b> <small style="opacity:0.8">(${invNames[cInv]})</small></span>
                                 </button>
                             `;
                         }).join('<span class="piano-step-arrow">→</span>')}
@@ -2510,7 +2673,7 @@ function pianoRenderStepByStepCoach(song, semitones = 0) {
                             ${Array.from({ length: v.maxInversions }, (_, idx) => `
                                 <button type="button" class="piano-seg-btn ${v.inversion === idx ? 'active' : ''}"
                                         onclick="setPianoCoachChordInversion(${idx})">
-                                    ${invNames[idx] || ('Inv. ' + idx)}
+                                    ${idx === recInv ? '⭐ ' : ''}${invNames[idx] || ('Inv. ' + idx)}
                                 </button>
                             `).join('')}
                         </div>
@@ -2520,8 +2683,14 @@ function pianoRenderStepByStepCoach(song, semitones = 0) {
                 ${v ? `
                     <div class="piano-finder-callout is-lh">
                         <div>
-                            <div style="font-size:0.82rem;font-weight:800;color:#10B981">🤚 ${esc(chordTitle)} — Teclas: ${v.lhMidis.map(m => pianoPcName(pianoMod12(m), 'es')).join(' + ')}</div>
-                            <div style="font-size:0.8rem;color:var(--text-muted)">Dedos Mano Izquierda: <b>${v.lhFingers.join(' - ')}</b> (de izquierda a derecha)</div>
+                            <div style="font-size:0.85rem;font-weight:800;color:#10B981">
+                                🤚 ${esc(chordTitle)} en ${esc(invNames[v.inversion])} ${v.inversion === recInv ? '⭐ (Posición recomendada)' : ''}
+                                — Teclas: ${v.lhMidis.map(m => pianoPcName(pianoMod12(m), 'es')).join(' + ')}
+                            </div>
+                            <div style="font-size:0.82rem;margin-top:3px">
+                                Dedos Mano Izquierda: <b>${v.lhFingers.join(' - ')}</b>
+                                ${activeRec ? ` · 🎯 <b>Movimiento:</b> ${esc(activeRec.moveTip)}` : ''}
+                            </div>
                         </div>
                         <div style="display:flex;gap:6px;flex-wrap:wrap">
                             <button type="button" class="btn btn-secondary btn-sm" onclick="pianoPlayMidis([${v.lhMidis.join(',')}], true)">🎶 Arpegiar</button>
@@ -2537,7 +2706,7 @@ function pianoRenderStepByStepCoach(song, semitones = 0) {
         `;
     } else {
         // STAGE 3: Put Both Hands Together (Visual Beat Timeline + Dual-Hand Keyboard Playback!)
-        const timeline = pianoBuildSectionTimeline(sec, semitones);
+        const timeline = pianoBuildSectionTimeline(sec, semitones, song);
         if (timeline[0]) {
             timeline[0].lhMidis.forEach(m => { highlightMap[m] = { hand: 'left', finger: null, isRoot: true }; });
             timeline[0].rhMidis.forEach(m => { highlightMap[m] = { hand: 'right', finger: null, isRoot: true }; });
@@ -2716,6 +2885,7 @@ function stepPianoCoachNote(delta, total) {
 
 function setPianoCoachChordIdx(idx, midisToPlay) {
     pianoState.coachChordIdx = idx;
+    pianoState.manualInvOverride = null;
     pianoPaintWorkspace();
     if (Array.isArray(midisToPlay) && midisToPlay.length) {
         pianoPlayMidis(midisToPlay, false);
@@ -2723,6 +2893,7 @@ function setPianoCoachChordIdx(idx, midisToPlay) {
 }
 
 function setPianoCoachChordInversion(inv) {
+    pianoState.manualInvOverride = inv;
     pianoState.inversion = inv;
     pianoPaintWorkspace();
     const song = pianoState.songs.find(s => s.id === pianoState.selectedSongId);
@@ -2771,7 +2942,7 @@ function pianoPreviewSingleBeat(songId, partIdx, beatIdx) {
     const song = pianoState.songs.find(s => s.id === songId);
     if (!song || !song.sections || !song.sections[partIdx]) return;
     const semitones = pianoState.liveTranspose !== null ? pianoState.liveTranspose : (song.transpose_semitones || 0);
-    const timeline = pianoBuildSectionTimeline(song.sections[partIdx], semitones);
+    const timeline = pianoBuildSectionTimeline(song.sections[partIdx], semitones, song);
     const b = timeline[beatIdx];
     if (!b) return;
     b.lhMidis.forEach(m => pianoPlayNote(m, 0, 1.8, 0.20));
@@ -2784,7 +2955,7 @@ function pianoPlayHandsTogetherSection(songId, partIdx, speedMult = 1.0) {
     pianoStopDemoPlayback(false);
 
     const semitones = pianoState.liveTranspose !== null ? pianoState.liveTranspose : (song.transpose_semitones || 0);
-    const timeline = pianoBuildSectionTimeline(song.sections[partIdx], semitones);
+    const timeline = pianoBuildSectionTimeline(song.sections[partIdx], semitones, song);
     if (!timeline.length) return;
 
     const bpm = song.bpm || 84;
@@ -2836,7 +3007,7 @@ function pianoPlayFullSongComplete(songId, speedMult = 1.0) {
 
     let cursorMs = 80;
     song.sections.forEach((sec, pIdx) => {
-        const timeline = pianoBuildSectionTimeline(sec, semitones);
+        const timeline = pianoBuildSectionTimeline(sec, semitones, song);
         const startPartT = setTimeout(() => {
             pianoState.playingLabel = `${sec.name || ('Parte ' + (pIdx + 1))} (${pIdx + 1}/${song.sections.length})`;
             const ind = document.querySelector('.piano-playing-indicator');
@@ -3013,6 +3184,7 @@ window.cleanupPianoResources = cleanupPianoResources;
 window.switchPianoSubTab = switchPianoSubTab;
 window.setPianoNotation = setPianoNotation;
 window.setPianoDiagramHand = setPianoDiagramHand;
+window.togglePianoAutoVoiceLeading = togglePianoAutoVoiceLeading;
 window.togglePianoInspectorOpen = togglePianoInspectorOpen;
 window.selectPianoSong = selectPianoSong;
 window.setPianoSongFilter = setPianoSongFilter;

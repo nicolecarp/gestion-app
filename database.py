@@ -750,6 +750,7 @@ def init_db():
             notes TEXT DEFAULT '',
             created_at TEXT DEFAULT (datetime('now','-3 hours'))
         )""",
+        "ALTER TABLE piano_songs ADD COLUMN learned_sections_json TEXT DEFAULT '[]'",
     ]:
         try:
             conn.execute(stmt)
@@ -2592,6 +2593,311 @@ def seed_default_finance(conn):
                 ]
             )
         conn.execute("INSERT OR REPLACE INTO config (key, value) VALUES ('seed_piano_in_the_pool_v1', '1')")
+
+    # Upgrade "In The Pool" to full-length complete arrangement + add 2 extra complete beginner songs
+    if not conn.execute("SELECT value FROM config WHERE key='seed_piano_full_songs_v2'").fetchone():
+        import json as _json2
+        in_pool_sections = [
+            {
+                "name": "Parte 1 — Apertura (Tema principal)",
+                "right_hand": "Sol# - La - Sol# - La - Sol#",
+                "left_hand": "A, F#m",
+                "left_easy": "La → Fa#",
+                "sync_tip": "En el pulso 1 apretás el primer Sol# (derecha) AL MISMO TIEMPO que La (izquierda). En el quinto sonido (último Sol#) bajás Fa# con la izquierda [01:10 - 01:36].",
+                "beats": [
+                    {"beat": "1", "rh": "Sol#", "lh": "A", "together": True},
+                    {"beat": "2", "rh": "La", "lh": "·", "together": False},
+                    {"beat": "3", "rh": "Sol#", "lh": "·", "together": False},
+                    {"beat": "1", "rh": "La", "lh": "·", "together": False},
+                    {"beat": "2-3", "rh": "Sol#", "lh": "F#m", "together": True}
+                ]
+            },
+            {
+                "name": "Parte 2 — Respuesta y eco grave",
+                "right_hand": "Fa# - Mi - Fa# - Re# - Sol#  |  (grave) Mi - Re# - Si",
+                "left_hand": "E",
+                "left_easy": "Mi",
+                "sync_tip": "La derecha empieza sola (Fa# - Mi - Fa# - Re#) y justo al tocar Sol# cae Mi mayor (E) en la izquierda. Mientras la izquierda sostiene ese Mi, la derecha baja para hacer el eco grave Mi - Re# - Si [01:51 - 02:20].",
+                "beats": [
+                    {"beat": "1", "rh": "Fa#", "lh": "—", "together": False},
+                    {"beat": "2", "rh": "Mi", "lh": "—", "together": False},
+                    {"beat": "3", "rh": "Fa# - Re#", "lh": "—", "together": False},
+                    {"beat": "1", "rh": "Sol#", "lh": "E", "together": True},
+                    {"beat": "2-3", "rh": "(grave) Mi - Re# - Si", "lh": "· (mantener)", "together": False}
+                ]
+            },
+            {
+                "name": "Parte 3 — Segunda vuelta del tema",
+                "right_hand": "Sol# - La - Sol# - La - Sol#",
+                "left_hand": "A, F#m",
+                "left_easy": "La → Fa#",
+                "sync_tip": "Exactamente igual a la Parte 1 [02:46]. Aprovechá que tus dedos ya conocen el dibujo para tocarla aún más suave.",
+                "beats": [
+                    {"beat": "1", "rh": "Sol#", "lh": "A", "together": True},
+                    {"beat": "2", "rh": "La", "lh": "·", "together": False},
+                    {"beat": "3", "rh": "Sol#", "lh": "·", "together": False},
+                    {"beat": "1", "rh": "La", "lh": "·", "together": False},
+                    {"beat": "2-3", "rh": "Sol#", "lh": "F#m", "together": True}
+                ]
+            },
+            {
+                "name": "Parte 4 — Salto al Si agudo",
+                "right_hand": "Fa# - Mi - Fa# - Si (agudo)  |  (grave) Re# - Fa# - Mi",
+                "left_hand": "E",
+                "left_easy": "Mi",
+                "sync_tip": "La derecha sube al Si agudo, un instante después responde Mi mayor (E) en la izquierda, y cerrás con Re# - Fa# - Mi abajo [02:53 - 03:18].",
+                "beats": [
+                    {"beat": "1", "rh": "Fa#", "lh": "—", "together": False},
+                    {"beat": "2", "rh": "Mi", "lh": "—", "together": False},
+                    {"beat": "3", "rh": "Fa#", "lh": "—", "together": False},
+                    {"beat": "1", "rh": "Si (agudo)", "lh": "E", "together": True},
+                    {"beat": "2-3", "rh": "(grave) Re# - Fa# - Mi", "lh": "· (mantener)", "together": False}
+                ]
+            },
+            {
+                "name": "Parte 5 — Puente (Flotando en el agua)",
+                "right_hand": "Do# - Si - La - Sol# - Fa# - Mi",
+                "left_hand": "D, A",
+                "left_easy": "Re → La",
+                "sync_tip": "Subís a una escalerita que baja suave: Do# cae junto con Re mayor (D), y cuando pasás por Sol# cae La mayor (A).",
+                "beats": [
+                    {"beat": "1", "rh": "Do#", "lh": "D", "together": True},
+                    {"beat": "2", "rh": "Si", "lh": "·", "together": False},
+                    {"beat": "3", "rh": "La", "lh": "·", "together": False},
+                    {"beat": "1", "rh": "Sol#", "lh": "A", "together": True},
+                    {"beat": "2", "rh": "Fa#", "lh": "·", "together": False},
+                    {"beat": "3", "rh": "Mi", "lh": "·", "together": False}
+                ]
+            },
+            {
+                "name": "Parte 6 — Clímax íntimo",
+                "right_hand": "Do# - Re - Do# - Si - La - Sol#",
+                "left_hand": "Bm, E",
+                "left_easy": "Si → Mi",
+                "sync_tip": "El primer Do# cae junto con Si menor (Bm), sube un pasito al Re y al llegar al La final entra Mi mayor (E) preparando el regreso.",
+                "beats": [
+                    {"beat": "1", "rh": "Do#", "lh": "Bm", "together": True},
+                    {"beat": "2", "rh": "Re", "lh": "·", "together": False},
+                    {"beat": "3", "rh": "Do#", "lh": "·", "together": False},
+                    {"beat": "1", "rh": "Si", "lh": "·", "together": False},
+                    {"beat": "2", "rh": "La", "lh": "E", "together": True},
+                    {"beat": "3", "rh": "Sol#", "lh": "·", "together": False}
+                ]
+            },
+            {
+                "name": "Parte 7 — Cierre final (Outro)",
+                "right_hand": "Sol# - La - Sol# - Mi - Fa# - La",
+                "left_hand": "A, F#m, A",
+                "left_easy": "La → Fa# → La",
+                "sync_tip": "Volvés al motivo inicial pero bajando la velocidad poco a poco. El último La cae junto con La mayor y lo dejás sonar hasta apagarse.",
+                "beats": [
+                    {"beat": "1", "rh": "Sol#", "lh": "A", "together": True},
+                    {"beat": "2", "rh": "La", "lh": "·", "together": False},
+                    {"beat": "3", "rh": "Sol#", "lh": "·", "together": False},
+                    {"beat": "1", "rh": "Mi - Fa#", "lh": "F#m", "together": True},
+                    {"beat": "2-3", "rh": "La", "lh": "A", "together": True}
+                ]
+            }
+        ]
+        in_pool_cifra = (
+            "[Tema A — Apertura (Compás 3/4: contá 1 - 2 - 3 suave)]\n"
+            "A                     F#m\n"
+            "  Sol# - La - Sol# - La - Sol#          (Parte 1)\n"
+            "               E\n"
+            "  Fa# - Mi - Fa# - Re# - Sol#  →  (grave: Mi - Re# - Si)  (Parte 2)\n\n"
+            "[Tema A — Variación Aguda]\n"
+            "A                     F#m\n"
+            "  Sol# - La - Sol# - La - Sol#          (Parte 3)\n"
+            "                E\n"
+            "  Fa# - Mi - Fa# - Si (agudo)  →  (grave: Re# - Fa# - Mi) (Parte 4)\n\n"
+            "[Puente & Clímax Íntimo]\n"
+            "D                     A\n"
+            "  Do# - Si - La  —  Sol# - Fa# - Mi     (Parte 5)\n"
+            "Bm                        E\n"
+            "  Do# - Re - Do# - Si  —  La - Sol#     (Parte 6)\n\n"
+            "[Final — Desvaneciendo]\n"
+            "A                 F#m         A\n"
+            "  Sol# - La - Sol#  —  Mi - Fa# - La    (Parte 7)"
+        )
+        row_pool = conn.execute("SELECT id FROM piano_songs WHERE title='In The Pool' LIMIT 1").fetchone()
+        if row_pool:
+            conn.execute("""
+                UPDATE piano_songs
+                SET chords_summary=?, cifra_content=?, sections_json=?
+                WHERE id=?
+            """, ("A, F#m, E, D, Bm", in_pool_cifra, _json2.dumps(in_pool_sections, ensure_ascii=False), row_pool["id"]))
+
+        # Add Complete Song 2: Merry-Go-Round of Life (Castillo Vagabundo - Studio Ghibli) - 100% easy complete version in Am (almost all white keys!)
+        if not conn.execute("SELECT 1 FROM piano_songs WHERE title LIKE '%Castillo Vagabundo%'").fetchone():
+            howl_sections = [
+                {
+                    "name": "Parte 1 — Entrada del Vals",
+                    "right_hand": "Mi - La - Do - Mi",
+                    "left_hand": "Am",
+                    "left_easy": "La",
+                    "sync_tip": "El primer Mi arranca solito como impulso, y justo cuando tocás La entra La menor (Am) en la izquierda.",
+                    "beats": [
+                        {"beat": "3", "rh": "Mi", "lh": "—", "together": False},
+                        {"beat": "1", "rh": "La", "lh": "Am", "together": True},
+                        {"beat": "2", "rh": "Do", "lh": "·", "together": False},
+                        {"beat": "3", "rh": "Mi", "lh": "·", "together": False}
+                    ]
+                },
+                {
+                    "name": "Parte 2 — Descenso elegante",
+                    "right_hand": "Mi - Re - Do - Si - Do",
+                    "left_hand": "Dm, G",
+                    "left_easy": "Re → Sol",
+                    "sync_tip": "Todas teclas blancas: el primer Mi cae con Re menor (Dm) y el último Do cae con Sol mayor (G).",
+                    "beats": [
+                        {"beat": "1", "rh": "Mi", "lh": "Dm", "together": True},
+                        {"beat": "2", "rh": "Re", "lh": "·", "together": False},
+                        {"beat": "3", "rh": "Do - Si", "lh": "·", "together": False},
+                        {"beat": "1-3", "rh": "Do", "lh": "G", "together": True}
+                    ]
+                },
+                {
+                    "name": "Parte 3 — Giro luminoso",
+                    "right_hand": "La - Do - Mi - La (agudo) - Sol",
+                    "left_hand": "C, F",
+                    "left_easy": "Do → Fa",
+                    "sync_tip": "Do mayor (C) acompaña la subida y Fa mayor (F) recibe el La agudo arriba.",
+                    "beats": [
+                        {"beat": "1", "rh": "La - Do", "lh": "C", "together": True},
+                        {"beat": "2-3", "rh": "Mi", "lh": "·", "together": False},
+                        {"beat": "1-2", "rh": "La (agudo)", "lh": "F", "together": True},
+                        {"beat": "3", "rh": "Sol", "lh": "·", "together": False}
+                    ]
+                },
+                {
+                    "name": "Parte 4 — Resolución del Vals",
+                    "right_hand": "Fa - Mi - Re - Do - Si - La",
+                    "left_hand": "Dm, E, Am",
+                    "left_easy": "Re → Mi → La",
+                    "sync_tip": "Bajás escalón por escalón: Fa con Re menor (Dm), Re con Mi mayor (E), y aterrizás suave en La con La menor (Am).",
+                    "beats": [
+                        {"beat": "1", "rh": "Fa", "lh": "Dm", "together": True},
+                        {"beat": "2-3", "rh": "Mi", "lh": "·", "together": False},
+                        {"beat": "1", "rh": "Re - Do", "lh": "E", "together": True},
+                        {"beat": "2-3", "rh": "Si", "lh": "·", "together": False},
+                        {"beat": "1-3", "rh": "La", "lh": "Am", "together": True}
+                    ]
+                }
+            ]
+            howl_cifra = (
+                "[Vals Principal Completo — Casi todas teclas blancas (3/4)]\n"
+                "     Am\n"
+                "Mi | La - Do - Mi               (Parte 1)\n"
+                "Dm               G\n"
+                "Mi - Re - Do - Si - Do          (Parte 2)\n\n"
+                "C              F\n"
+                "La - Do - Mi - La (agudo) - Sol (Parte 3)\n"
+                "Dm        E          Am\n"
+                "Fa - Mi - Re - Do - Si - La     (Parte 4)"
+            )
+            conn.execute("""
+                INSERT INTO piano_songs (
+                    title, artist, musical_key, transpose_semitones, bpm, time_signature,
+                    status, difficulty, youtube_url, chords_summary, cifra_content,
+                    sections_json, notes, is_favorite, practice_count
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                "Merry-Go-Round of Life (Castillo Vagabundo)",
+                "Joe Hisaishi (Studio Ghibli)",
+                "Am",
+                0,
+                96,
+                "3/4",
+                "learning",
+                "easy",
+                "",
+                "Am, Dm, G, C, F, E",
+                howl_cifra,
+                _json2.dumps(howl_sections, ensure_ascii=False),
+                "Versión fácil pensada para teclas blancas (solo el acorde E usa Sol#). Contá 1 - 2 - 3 como un vals.",
+                1,
+                0
+            ))
+
+        # Add Complete Song 3: Gymnopédie No. 1 (Erik Satie) - Ultra slow & relaxing
+        if not conn.execute("SELECT 1 FROM piano_songs WHERE title LIKE '%Gymnop%'").fetchone():
+            satie_sections = [
+                {
+                    "name": "Parte 1 — Introducción hipnótica",
+                    "right_hand": "(Solo mano izquierda suave 2 veces)",
+                    "left_hand": "Gmaj7, Dmaj7",
+                    "left_easy": "Sol → Re",
+                    "sync_tip": "Acá solo respira la mano izquierda marcando el vaivén lento 1 - 2 - 3.",
+                    "beats": [
+                        {"beat": "1-3", "rh": "(silencio)", "lh": "Gmaj7", "together": False},
+                        {"beat": "1-3", "rh": "(silencio)", "lh": "Dmaj7", "together": False}
+                    ]
+                },
+                {
+                    "name": "Parte 2 — Melodía flotante A",
+                    "right_hand": "Fa# - La - Sol - Fa# - Do# - Si",
+                    "left_hand": "Gmaj7, Dmaj7",
+                    "left_easy": "Sol → Re",
+                    "sync_tip": "Primero suena la izquierda en el pulso 1 y la derecha entra suave en el pulso 2.",
+                    "beats": [
+                        {"beat": "1", "rh": "—", "lh": "Gmaj7", "together": False},
+                        {"beat": "2", "rh": "Fa#", "lh": "·", "together": False},
+                        {"beat": "3", "rh": "La", "lh": "·", "together": False},
+                        {"beat": "1", "rh": "Sol", "lh": "Dmaj7", "together": True},
+                        {"beat": "2", "rh": "Fa#", "lh": "·", "together": False},
+                        {"beat": "3", "rh": "Do#", "lh": "·", "together": False},
+                        {"beat": "1-3", "rh": "Si", "lh": "Gmaj7", "together": True}
+                    ]
+                },
+                {
+                    "name": "Parte 3 — Descanso y cierre",
+                    "right_hand": "Do# - Re - La - Fa# - Mi - Re",
+                    "left_hand": "Dmaj7, Em, Dmaj7",
+                    "left_easy": "Re → Mi → Re",
+                    "sync_tip": "Dejá caer cada nota sin apuro; cuanto más lento y suave la toques, mejor suena.",
+                    "beats": [
+                        {"beat": "1-2", "rh": "Do# - Re", "lh": "Dmaj7", "together": True},
+                        {"beat": "3", "rh": "La", "lh": "·", "together": False},
+                        {"beat": "1-3", "rh": "Fa# - Mi", "lh": "Em", "together": True},
+                        {"beat": "1-3", "rh": "Re", "lh": "Dmaj7", "together": True}
+                    ]
+                }
+            ]
+            satie_cifra = (
+                "[Intro — Compás 3/4 Muy Lento (72 BPM)]\n"
+                "Gmaj7        Dmaj7        Gmaj7        Dmaj7\n"
+                "  (Vaivén suave de acompañamiento)\n\n"
+                "[Melodía Principal]\n"
+                "Gmaj7              Dmaj7           Gmaj7\n"
+                "  Fa# - La - Sol - Fa# - Do#  —  Si\n"
+                "Dmaj7              Em         Dmaj7\n"
+                "  Do# - Re - La  — Fa# - Mi — Re"
+            )
+            conn.execute("""
+                INSERT INTO piano_songs (
+                    title, artist, musical_key, transpose_semitones, bpm, time_signature,
+                    status, difficulty, youtube_url, chords_summary, cifra_content,
+                    sections_json, notes, is_favorite, practice_count
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                "Gymnopédie No. 1 (Completa Fácil)",
+                "Erik Satie",
+                "D",
+                0,
+                72,
+                "3/4",
+                "wishlist",
+                "easy",
+                "",
+                "Gmaj7, Dmaj7, Em",
+                satie_cifra,
+                _json2.dumps(satie_sections, ensure_ascii=False),
+                "Una de las piezas más relajantes y lentas que existen: ideal para practicar sin presión de velocidad.",
+                0,
+                0
+            ))
+
+        conn.execute("INSERT OR REPLACE INTO config (key, value) VALUES ('seed_piano_full_songs_v2', '1')")
 
     conn.commit()
 

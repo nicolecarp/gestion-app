@@ -6970,6 +6970,12 @@ def get_piano_songs():
                     d["sections"] = []
             except Exception:
                 d["sections"] = []
+            try:
+                d["learned_sections"] = json.loads(d.get("learned_sections_json") or "[]")
+                if not isinstance(d["learned_sections"], list):
+                    d["learned_sections"] = []
+            except Exception:
+                d["learned_sections"] = []
             result.append(d)
         return result
     finally:
@@ -7011,13 +7017,16 @@ def save_piano_song(data):
             s_le = (s.get("left_easy") or "").strip()
             s_tip = (s.get("sync_tip") or "").strip()
             if s_name or s_rh or s_lh or s_le or s_tip:
-                clean_sections.append({
+                entry = {
                     "name": s_name or f"Parte {len(clean_sections) + 1}",
                     "right_hand": s_rh,
                     "left_hand": s_lh,
                     "left_easy": s_le,
                     "sync_tip": s_tip,
-                })
+                }
+                if isinstance(s.get("beats"), list):
+                    entry["beats"] = s["beats"]
+                clean_sections.append(entry)
         sections_json = json.dumps(clean_sections, ensure_ascii=False)
         notes = (data.get("notes") or "").strip()
         is_favorite = 1 if data.get("is_favorite") else 0
@@ -7185,6 +7194,39 @@ def delete_piano_progression(prog_id):
         conn.execute("DELETE FROM piano_saved_progressions WHERE id=?", (int(prog_id),))
         conn.commit()
         return {"ok": True}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+    finally:
+        conn.close()
+
+
+@eel.expose
+def toggle_piano_song_section_learned(song_id, section_idx):
+    import json
+    conn = get_connection()
+    try:
+        row = conn.execute("SELECT learned_sections_json FROM piano_songs WHERE id=?", (int(song_id),)).fetchone()
+        if not row:
+            return {"ok": False, "error": "Canción no encontrada"}
+        try:
+            learned = json.loads(row["learned_sections_json"] or "[]")
+            if not isinstance(learned, list):
+                learned = []
+        except Exception:
+            learned = []
+        idx = int(section_idx)
+        if idx in learned:
+            learned = [x for x in learned if x != idx]
+        else:
+            learned.append(idx)
+            learned.sort()
+        now_str = datetime.now(AR_TZ).strftime("%Y-%m-%d %H:%M:%S")
+        conn.execute(
+            "UPDATE piano_songs SET learned_sections_json=?, updated_at=? WHERE id=?",
+            (json.dumps(learned), now_str, int(song_id))
+        )
+        conn.commit()
+        return {"ok": True, "learned_sections": learned}
     except Exception as e:
         return {"ok": False, "error": str(e)}
     finally:

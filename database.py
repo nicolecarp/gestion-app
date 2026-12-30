@@ -2512,6 +2512,25 @@ def seed_default_finance(conn):
         """)
         conn.execute("INSERT OR REPLACE INTO config (key, value) VALUES ('update_trujillo_contact_vitalia_v1', '1')")
 
+    # Update OCs for Jan 2027 plans (latest Dec 2026 OCs + Rosa's Arequipa/Cusco OCs)
+    if not conn.execute("SELECT value FROM config WHERE key='update_ocs_jan2027_v1'").fetchone():
+        oc_updates = [
+            ('PUCUSANA', '4501223694'),
+            ('MEGA VES', '4501224733'),
+            ('MEGA DUEÑAS', '4501222987'),
+            ('MEGA HUACHIPA', '4501213273'),
+            ('ZARATE', '4501217746'),
+            ('CEDI TRUJILLO', '4501223522'),
+            ('TRUJILLO', '4501221535'),
+            ('VEND EQUIPOS (Fumigación)', '4500087530'),
+            ('VEND PLANTA (Desratización)', '4500086646'),
+            ('AREQUIPA', '4501220990'),
+            ('CUSCO', '4501221045'),
+        ]
+        for pname, ocn in oc_updates:
+            conn.execute("UPDATE lindley_plans SET oc_override = ? WHERE name = ?", (ocn, pname))
+        conn.execute("INSERT OR REPLACE INTO config (key, value) VALUES ('update_ocs_jan2027_v1', '1')")
+
     # Seed initial Piano song ("In The Pool" - Chainsaw Man) & useful progressions
     if not conn.execute("SELECT value FROM config WHERE key='seed_piano_in_the_pool_v1'").fetchone():
         import json as _json

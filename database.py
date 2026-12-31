@@ -2073,6 +2073,64 @@ def apply_cleanups_and_seeds(conn):
         except Exception as e:
             print("[update_workout_routine_mes2_v2] Error:", e)
 
+    # 18. Sync active payroll roster from SCTR Enero 2027 (32 asegurados por sede)
+    if not conn.execute("SELECT value FROM config WHERE key='seed_sctr_jan2027_employees_v1'").fetchone():
+        try:
+            sctr_jan2027_emps = [
+                ('ALVAREZ QUISPE DAVID', '45807040', 'Técnico Operario', 'AREQUIPA'),
+                ('CASAS LIPE ROSA STEFANY', '76447943', 'Supervisora', 'AREQUIPA'),
+                ('ZARATE TINCO BRYAN ANACLETO', '70116357', 'Técnico Operario', 'CUSCO'),
+                ('ALVARADO YUMBATO LIZET BRENDA', '72772695', 'Supervisora', 'IQUITOS'),
+                ('GIL RIOS SEBASTIAN GONZALO', '72003713', 'Técnico Operario', 'IQUITOS'),
+                ('CASTILLO ALVA SARITA GIANELA', '71116248', 'Prevencionista / Supervisora', 'TRUJILLO'),
+                ('LLONTOP BENITES ALEX JAVIER', '44476589', 'Técnico Operario', 'TRUJILLO'),
+                ('LLONTOP BENITES JULIO CESAR', '44011431', 'Técnico Operario', 'TRUJILLO'),
+                ('MONTOYA GONZALES ALEXIS GERMAN', '70758195', 'Técnico Operario', 'TRUJILLO'),
+                ('OBANDO MARTINEZ DIEGO JOSE', '71510419', 'Técnico Operario', 'TRUJILLO'),
+                ('PEREZ RODRIGUEZ JESUS MANUEL', '74831033', 'Técnico Operario', 'TRUJILLO'),
+                ('RAMÍREZ ARIZAGA GONZALO LEONARDO', '45727624', 'Supervisor / Técnico', 'TRUJILLO'),
+                ('ROMERO MEDINA MANUEL JEANPIERS', '75081873', 'Técnico Operario', 'TRUJILLO'),
+                ('SEMINARIO PINEDO FERNANDO ANDRE', '70674814', 'Técnico Operario', 'TRUJILLO'),
+                ('ALVARADO SOUZA MILAGROS TERESITA', '71135386', 'Supervisora', 'LIMA'),
+                ('ARIAS UGARTE IVAN', '48713571', 'Técnico Operario', 'LIMA'),
+                ('CAILLAHUA ANGELINO EDDY RAFAEL', '43978190', 'Técnico Operario', 'LIMA'),
+                ('CASAS CAJALA JUAN ALBERTO', '29300109', 'Técnico Operario', 'LIMA'),
+                ('DEL CASTILLO TTUPA ALAN CHRISTIAN', '41776728', 'Técnico Operario', 'LIMA'),
+                ('FLORES RIOS YOVANY PAUL', '44339631', 'Técnico Operario', 'LIMA'),
+                ('GORMAZ VASQUEZ RICHARD', '46032663', 'Técnico Operario', 'LIMA'),
+                ('HERRADA ROLDAN HENRY', '42553107', 'Técnico Operario', 'LIMA'),
+                ('LAGUNA ENCARNACIÓN SANDRO GONZALO', '76773426', 'Técnico Operario', 'LIMA'),
+                ('MEDINA OLIVA BRYAN RUBEN', '76510020', 'Técnico Operario', 'LIMA'),
+                ('MURRUGARRA VALDEZ MARCO ANTONIO', '72403804', 'Técnico Operario', 'LIMA'),
+                ('NARCISO CRUZ RONAL ISAIAS', '77059523', 'Técnico Operario', 'LIMA'),
+                ('NIMA YARLEQUE KENDY DANILA', '70470863', 'Coordinadora Operaciones', 'LIMA'),
+                ('PEREZ GAIS VIJAY DUNCAR', '60427665', 'Técnico Operario', 'LIMA'),
+                ('RÍOS GERMÁN DANY PAUL', '80242826', 'Gerente General', 'LIMA'),
+                ('SANTILLÁN IPUSHIMA PABLO', '44911709', 'Técnico Operario', 'LIMA'),
+                ('TORRES RIVAS ADRIANA BETSABE', '76275503', 'Técnico Operario', 'LIMA'),
+                ('VELA MOZOMBITE GEINER ENRIQUE', '47774594', 'Técnico Operario', 'LIMA'),
+            ]
+            # Deactivate dummy placeholder employee without DNI if present
+            conn.execute("UPDATE employees SET is_active = 0 WHERE document_number IS NULL AND full_name = 'Personal Principal'")
+            for fname, dni, pos, sede in sctr_jan2027_emps:
+                existing = conn.execute("SELECT id FROM employees WHERE TRIM(document_number) = ?", (dni,)).fetchone()
+                if existing:
+                    conn.execute("""
+                        UPDATE employees
+                        SET full_name = ?, position = COALESCE(NULLIF(position, ''), ?),
+                            sede_operativa = COALESCE(NULLIF(sede_operativa, ''), ?), is_active = 1
+                        WHERE id = ?
+                    """, (fname, pos, sede, existing[0]))
+                else:
+                    conn.execute("""
+                        INSERT INTO employees (full_name, document_number, position, sede_operativa, is_active)
+                        VALUES (?, ?, ?, ?, 1)
+                    """, (fname, dni, pos, sede))
+            conn.execute("INSERT OR REPLACE INTO config (key, value) VALUES ('seed_sctr_jan2027_employees_v1', '1')")
+            conn.commit()
+        except Exception as e:
+            print("[seed_sctr_jan2027_employees_v1] Error:", e)
+
 
 def _get_mes2_workout_data():
     post_stretch = (

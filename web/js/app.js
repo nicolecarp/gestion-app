@@ -5083,11 +5083,17 @@ function paintWorkLindley(el) {
                 <button class="btn btn-primary btn-sm" onclick="copyLindleySuperPanel()" title="Copia un panel flotante con los ${activePlans.length} planes activos para pegarlo una sola vez en la web de Arca Continental">
                     🪄 Copiar Super-Panel (${activePlans.length} Planes en 1)
                 </button>
+                <button class="btn btn-secondary btn-sm" onclick="copyArcaSctrAuditScript()" title="Copia el script que audita los 32 trabajadores activos del SCTR Enero 2027 en personalTipoDoc.aspx, arma la tabla por Sede y descarga todos los PDFs en ZIP">
+                    🛡️ Auditar &amp; Descargar Docs (SCTR Enero)
+                </button>
                 <button class="btn btn-secondary btn-sm" onclick="syncLindleyOCsFromDB()" title="Busca las últimas OCs en la tabla de Órdenes de Compra y actualiza todas las descripciones">
                     🔄 Sincronizar OCs de BD
                 </button>
+                <a class="btn btn-ghost btn-sm" href="https://ecuador.arcacontal.com/contratista/personalTipoDoc.aspx" target="_blank" rel="noopener" style="text-decoration:none" title="Abrir Personal-Tipo-Documento en Arca Continental">
+                    📄 Portal Docs ↗
+                </a>
                 <a class="btn btn-ghost btn-sm" href="https://ecuador.arcacontal.com/contratista/formularioTrabajo.aspx" target="_blank" rel="noopener" style="text-decoration:none">
-                    🌐 Abrir Portal Arca ↗
+                    🌐 Planes Arca ↗
                 </a>
             </div>
         </div>
@@ -5464,32 +5470,63 @@ function renderLindleyMatricesSubTab(matrixRows) {
 }
 
 function renderLindleySemaforoSubTab(validation, contacts, forms, meses, nextMonth, nextYear) {
-    let html = `<div class="card" style="margin-bottom:18px">
-        <div class="card-title" style="margin-bottom:4px">🚦 Semáforo General de Habilitación de Técnicos (EMO, MATPEL e Inducción)</div>
-        <div style="font-size:0.8rem;color:var(--text-muted);margin-bottom:12px">Valida que los documentos obligatorios estén vigentes durante todo el mes seleccionado</div>`;
+    const sedeFilter = state.lindleySemaforoSede || 'TODAS';
+    const allEmps = validation.employees || [];
+    const sedesList = ['TODAS', ...Array.from(new Set(allEmps.map(e => e.sede_operativa || 'LIMA')))];
+    const filteredEmps = sedeFilter === 'TODAS' ? allEmps : allEmps.filter(e => (e.sede_operativa || 'LIMA') === sedeFilter);
 
-    if (!validation.employees || validation.employees.length === 0) {
-        html += '<p style="color:var(--text-muted);font-size:0.85rem">Sin técnicos activos</p>';
+    let html = `<div class="card" style="margin-bottom:18px">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;margin-bottom:12px">
+            <div>
+                <div class="card-title" style="margin-bottom:4px">🚦 Control Documental por Sede — Planilla SCTR Enero 2027 (${allEmps.length} empleados activos)</div>
+                <div style="font-size:0.8rem;color:var(--text-muted)">
+                    Copia el script de auditoría, pégalo en <code>personalTipoDoc.aspx</code> (F12 → Console) para consultar los 32 empleados, exportar el Excel, descargar los PDFs en <code>.ZIP</code> y opcionalmente sincronizar aquí los resultados.
+                </div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                <select class="form-control" style="width:155px;padding:5px 8px;font-size:0.8rem" onchange="state.lindleySemaforoSede=this.value;paintWorkLindley()">
+                    ${sedesList.map(s => `<option value="${esc(s)}" ${sedeFilter === s ? 'selected' : ''}>Sede: ${esc(s)}</option>`).join('')}
+                </select>
+                <button class="btn btn-primary btn-sm" onclick="copyArcaSctrAuditScript()">🛡️ 1. Copiar Script Auditoría &amp; ZIP</button>
+                <button class="btn btn-secondary btn-sm" onclick="showImportArcaAuditModal()">📥 2. Importar Reporte del Portal</button>
+            </div>
+        </div>`;
+
+    if (filteredEmps.length === 0) {
+        html += '<p style="color:var(--text-muted);font-size:0.85rem">Sin técnicos activos en esta sede</p>';
     } else {
-        html += '<div class="table-wrap"><table><thead><tr><th>Técnico</th><th>DNI</th><th>EMO</th><th>MATPEL</th><th>Inducción</th><th>Estado ingreso</th></tr></thead><tbody>';
-        for (const emp of validation.employees) {
-            const renderDocBadge = (d) => {
-                if (!d || d.status === 'missing') return '<span class="tag tag-rose">Falta</span>';
-                if (d.status === 'expired') return `<span class="tag tag-rose" title="${esc(d.label)}">Vencido (${fmtDate(d.expiry_date)})</span>`;
-                if (d.status === 'expiring_in_month') return `<span class="tag tag-gold" title="${esc(d.label)}">⚠️ Vence ${fmtDate(d.expiry_date)}</span>`;
-                return `<span class="tag tag-sage">${d.expiry_date ? fmtDate(d.expiry_date) : 'Vigente'}</span>`;
+        html += `<div class="table-wrap"><table style="font-size:0.79rem"><thead><tr>
+            <th>Sede</th><th>Técnico</th><th>DNI</th>
+            <th>SCTR</th><th>DNI / Identif.</th><th>EMO</th><th>MATPEL</th>
+            <th>RISST</th><th>Recom. Seg.</th><th>DJ Cap. Int.</th><th>Inducción</th><th>Estado</th>
+        </tr></thead><tbody>`;
+        for (const emp of filteredEmps) {
+            const renderDocBadge = (d, optional = false) => {
+                if (!d || d.status === 'missing') {
+                    return optional ? '<span style="color:var(--text-muted)">—</span>' : '<span class="tag tag-rose">Falta</span>';
+                }
+                const tip = `${d.issue_date ? 'Emisión: ' + d.issue_date + ' → ' : ''}Vence: ${d.expiry_date || 's/f'}`;
+                if (d.status === 'expired') return `<span class="tag tag-rose" title="${esc(tip)}">🔴 ${d.expiry_date ? fmtDate(d.expiry_date) : 'Vencido'}</span>`;
+                if (d.status === 'expiring_in_month') return `<span class="tag tag-gold" title="${esc(tip)}">⚠️ ${fmtDate(d.expiry_date)}</span>`;
+                return `<span class="tag tag-sage" title="${esc(tip)}">${d.expiry_date ? fmtDate(d.expiry_date) : 'Vigente'}</span>`;
             };
             const overallBadge = emp.overall === 'ok'
-                ? '<span class="tag tag-sage">✅ Habilitado</span>'
+                ? '<span class="tag tag-sage">✅ Al día</span>'
                 : emp.overall === 'warning'
-                ? '<span class="tag tag-gold">⚠️ Se vence en el mes</span>'
-                : '<span class="tag tag-rose">🚫 No habilitado</span>';
+                ? '<span class="tag tag-gold">⚠️ Vence en mes</span>'
+                : `<span class="tag tag-rose" title="${esc((emp.issues || []).join(' · '))}">🚫 Observado</span>`;
             html += `<tr>
-                <td><strong>${esc(emp.full_name)}</strong><br><span style="font-size:0.75rem;color:var(--text-muted)">${esc(emp.position || '')}</span></td>
-                <td>${esc(emp.document_number || '-')}</td>
+                <td><span class="tag tag-primary" style="font-size:0.7rem">${esc(emp.sede_operativa || 'LIMA')}</span></td>
+                <td><strong>${esc(emp.full_name)}</strong><br><span style="font-size:0.72rem;color:var(--text-muted)">${esc(emp.position || '')}</span></td>
+                <td style="font-family:monospace;font-weight:600">${esc(emp.document_number || '-')}</td>
+                <td>${renderDocBadge(emp.docs['SCTR'])}</td>
+                <td>${renderDocBadge(emp.docs['DNI'])}</td>
                 <td>${renderDocBadge(emp.docs['EMO'])}</td>
-                <td>${renderDocBadge(emp.docs['MATPEL'])}</td>
-                <td>${renderDocBadge(emp.docs['Inducción'])}</td>
+                <td>${renderDocBadge(emp.docs['MATPEL'], true)}</td>
+                <td>${renderDocBadge(emp.docs['RISST'])}</td>
+                <td>${renderDocBadge(emp.docs['Recomendaciones'])}</td>
+                <td>${renderDocBadge(emp.docs['DJ Capacitaciones'])}</td>
+                <td>${renderDocBadge(emp.docs['Inducción'], true)}</td>
                 <td>${overallBadge}</td>
             </tr>`;
         }
@@ -5856,6 +5893,45 @@ function copyLindleySuperPanel() {
 }
 
 // --- ACCIONES Y MODALES DE PLANES, TÉCNICOS Y MATRICES ---
+async function copyArcaSctrAuditScript() {
+    const res = await api(eel.get_arca_sctr_audit_script);
+    if (res && res.ok && res.script) {
+        await copyTextToClipboard(
+            res.script,
+            '🛡️ Script de Auditoría y Descarga ZIP (SCTR Enero · 32 empleados) copiado. Pégalo en F12 → Console dentro de personalTipoDoc.aspx'
+        );
+    } else {
+        showToast((res && res.error) || 'No se pudo cargar el script de auditoría');
+    }
+}
+
+function showImportArcaAuditModal() {
+    const html = `<form id="modalForm" onsubmit="event.preventDefault();document.getElementById('modalSave').click();">
+        <div class="form-group">
+            <label>Pega aquí el JSON copiado con el botón "🔄 Copiar para ERP" desde el portal de Arca Continental *</label>
+            <textarea id="arcaAuditJsonInput" class="form-control" rows="8" placeholder='{"source":"arca_continental_sctr_audit","ref_period":"2027-01","employees":[...]}' style="font-family:monospace;font-size:0.78rem"></textarea>
+            <div style="font-size:0.76rem;color:var(--text-muted);margin-top:6px">
+                Esto actualizará los <strong>32 empleados activos del SCTR Enero 2027</strong> con su Sede y todas las fechas de emisión y vencimiento de documentos en tu base de datos.
+            </div>
+        </div>
+    </form>`;
+    openModal('📥 Importar Auditoría Documental de Arca Continental', html);
+    document.getElementById('modalSave').onclick = async () => {
+        const raw = (document.getElementById('arcaAuditJsonInput').value || '').trim();
+        if (!raw) { showToast('Pega el JSON primero'); return; }
+        const res = await api(eel.import_arca_sctr_audit_report, raw);
+        if (res && res.ok) {
+            closeModal();
+            showToast(`✅ Importados ${res.employees_synced} empleados y ${res.documents_synced} documentos del portal Arca`);
+            _lindleyAutoCache = null;
+            const content = document.getElementById('workContent');
+            if (content) renderWorkLindley(content, true);
+        } else {
+            showToast((res && res.error) || 'Error al importar JSON');
+        }
+    };
+}
+
 async function syncLindleyOCsFromDB() {
     const res = await api(eel.sync_lindley_ocs_from_db);
     if (res && res.ok) {

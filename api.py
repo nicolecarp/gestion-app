@@ -3425,11 +3425,27 @@ def get_lindley_validation(year=None, month=None):
         start_month = date(year, month, 1).isoformat()
         end_month = date(year, month, last_day).isoformat()
 
-        emps = conn.execute("SELECT * FROM employees WHERE is_active=1 ORDER BY full_name ASC").fetchall()
+        emps = conn.execute("""
+            SELECT * FROM employees
+            WHERE is_active=1
+            ORDER BY COALESCE(sede_operativa, 'ZZZ') ASC, full_name ASC
+        """).fetchall()
         docs = conn.execute("SELECT * FROM employee_documents ORDER BY expiry_date DESC").fetchall()
 
-        required_types = ['EMO', 'MATPEL', 'Inducción']
+        doc_slots = [
+            ('SCTR', ['sctr'], True),
+            ('DNI', ['identificaci', 'dni'], True),
+            ('EMO', ['emo'], True),
+            ('MATPEL', ['matpel'], False),
+            ('RISST', ['risst'], True),
+            ('Recomendaciones', ['recomendac'], True),
+            ('DJ Capacitaciones', ['declaraci', 'capacitaciones internas'], True),
+            ('Inducción', ['inducci'], False),
+        ]
         result = []
+
+        def _norm_txt(s):
+            return (s or '').lower().replace('á', 'a').replace('é', 'e').replace('í', 'i').replace('ó', 'o').replace('ú', 'u')
 
         for e in emps:
             emp_docs = [d for d in docs if d['employee_id'] == e['id']]
@@ -3437,37 +3453,53 @@ def get_lindley_validation(year=None, month=None):
             overall = 'ok'  # 'ok' (verde), 'warning' (vence durante ese mes), 'blocked' (vencido o falta)
             issues = []
 
-            for req in required_types:
-                # Match flexible (ej. 'Induccion' o 'Inducción')
-                req_norm = req.lower().replace('ó', 'o')
-                matches = [d for d in emp_docs if d['doc_type'] and req_norm in d['doc_type'].lower().replace('ó', 'o')]
+            for slot_name, keywords, is_universal_core in doc_slots:
+                matches = [
+                    d for d in emp_docs
+                    if d['doc_type'] and any(kw in _norm_txt(d['doc_type']) for kw in keywords)
+                ]
                 if not matches:
-                    doc_status[req] = {'status': 'missing', 'expiry_date': None, 'label': 'Sin registro'}
-                    overall = 'blocked'
-                    issues.append(f'Falta {req}')
+                    doc_status[slot_name] = {'status': 'missing', 'issue_date': None, 'expiry_date': None, 'label': 'Sin registro'}
+                    if is_universal_core:
+                        overall = 'blocked'
+                        issues.append(f'Falta {slot_name}')
                 else:
                     best = matches[0]
                     exp = best['expiry_date']
-                    if not exp:
-                        doc_status[req] = {'status': 'ok', 'expiry_date': None, 'label': 'Registrado (s/fecha)'}
-                    elif exp < start_month:
-                        doc_status[req] = {'status': 'expired', 'expiry_date': exp, 'label': f'Vencido ({exp})'}
+                    iss = best['issue_date']
+                    notes_up = (best['notes'] or '').upper()
+                    if 'VENCIDO' in notes_up or 'RECHAZADO' in notes_up or (exp and exp < start_month):
+                        doc_status[slot_name] = {'status': 'expired', 'issue_date': iss, 'expiry_date': exp, 'label': f'Vencido ({exp or "portal"})'}
                         overall = 'blocked'
-                        issues.append(f'{req} vencido el {exp}')
-                    elif exp <= end_month:
-                        doc_status[req] = {'status': 'expiring_in_month', 'expiry_date': exp, 'label': f'Vence en el mes ({exp})'}
+                        issues.append(f'{slot_name} vencido ({exp or "portal"})')
+                    elif exp and exp < end_month and slot_name != 'SCTR':
+                        doc_status[slot_name] = {'status': 'expiring_in_month', 'issue_date': iss, 'expiry_date': exp, 'label': f'Vence en el mes ({exp})'}
                         if overall != 'blocked':
                             overall = 'warning'
-                        issues.append(f'{req} vence el {exp}')
+                        issues.append(f'{slot_name} vence el {exp}')
                     else:
-                        doc_status[req] = {'status': 'ok', 'expiry_date': exp, 'label': f'Vigente ({exp})'}
+                        doc_status[slot_name] = {'status': 'ok', 'issue_date': iss, 'expiry_date': exp, 'label': f'Vigente ({exp})' if exp else 'Registrado'}
+
+            all_docs_serialized = [
+                {
+                    'id': d['id'],
+                    'doc_type': d['doc_type'],
+                    'doc_number': d['doc_number'],
+                    'issue_date': d['issue_date'],
+                    'expiry_date': d['expiry_date'],
+                    'notes': d['notes'],
+                }
+                for d in emp_docs
+            ]
 
             result.append({
                 'employee_id': e['id'],
                 'full_name': e['full_name'],
                 'document_number': e['document_number'],
                 'position': e['position'],
+                'sede_operativa': e['sede_operativa'] or 'LIMA',
                 'docs': doc_status,
+                'all_docs': all_docs_serialized,
                 'overall': overall,
                 'issues': issues,
             })
@@ -3847,6 +3879,102 @@ def delete_lindley_technician(tech_id):
         conn.execute("DELETE FROM lindley_technicians WHERE id=?", (int(tech_id),))
         conn.commit()
         return {'ok': True}
+    except Exception as e:
+        return {'ok': False, 'error': str(e)}
+    finally:
+        conn.close()
+
+
+@eel.expose
+def get_arca_sctr_audit_script():
+    """Devuelve el script de consola para auditar y descargar en ZIP los documentos de los 32 empleados del SCTR Enero 2027 en personalTipoDoc.aspx."""
+    try:
+        script_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'scripts', 'auditoria_arca_sctr_enero2027.js')
+        with open(script_path, 'r', encoding='utf-8') as f:
+            return {'ok': True, 'script': f.read()}
+    except Exception as e:
+        return {'ok': False, 'error': str(e)}
+
+
+@eel.expose
+def import_arca_sctr_audit_report(payload):
+    """Importa el JSON generado por el script de auditoría del portal Arca Continental hacia employees y employee_documents."""
+    import json as _json
+    conn = get_connection()
+    try:
+        if isinstance(payload, str):
+            payload = _json.loads(payload)
+        if not isinstance(payload, dict) or not isinstance(payload.get('employees'), list):
+            return {'ok': False, 'error': 'Formato JSON no válido. Usa el botón "🔄 Copiar para ERP" en el panel del portal Arca.'}
+
+        emp_list = payload['employees']
+        active_dnis = set()
+        synced_emps = 0
+        synced_docs = 0
+
+        for item in emp_list:
+            dni = str(item.get('dni') or '').strip()
+            fname = str(item.get('full_name') or '').strip()
+            sede = str(item.get('sede') or 'LIMA').strip().upper()
+            pos = str(item.get('position') or 'Técnico Operario').strip()
+            if not dni or not fname:
+                continue
+            active_dnis.add(dni)
+
+            row = conn.execute("SELECT id FROM employees WHERE TRIM(document_number) = ?", (dni,)).fetchone()
+            if row:
+                emp_id = row['id']
+                conn.execute("""
+                    UPDATE employees
+                    SET full_name = ?, sede_operativa = ?, position = ?, is_active = 1
+                    WHERE id = ?
+                """, (fname, sede, pos, emp_id))
+            else:
+                cur = conn.execute("""
+                    INSERT INTO employees (full_name, document_number, position, sede_operativa, is_active)
+                    VALUES (?, ?, ?, ?, 1)
+                """, (fname, dni, pos, sede))
+                emp_id = cur.lastrowid
+            synced_emps += 1
+
+            # Reemplazar documentos sincronizados desde el portal Arca (conservando los que tengan BLOB local si coincidiera doc_type)
+            for d in (item.get('docs') or []):
+                dtype = str(d.get('documento') or '').strip()
+                if not dtype:
+                    continue
+                arca_id = str(d.get('id') or '').strip()
+                f_ini = str(d.get('fechaDocumento') or '').strip()[:10] or None
+                f_fin = str(d.get('fechaValida') or '').strip()[:10] or None
+                st_portal = str(d.get('statusDoc') or '').strip()
+                ev_label = str(d.get('evalLabel') or '').strip()
+                note_txt = f"Portal Arca ID #{arca_id} · Status: {st_portal} ({ev_label})"
+
+                existing_doc = conn.execute(
+                    "SELECT id FROM employee_documents WHERE employee_id = ? AND LOWER(TRIM(doc_type)) = LOWER(TRIM(?))",
+                    (emp_id, dtype)
+                ).fetchone()
+                if existing_doc:
+                    conn.execute("""
+                        UPDATE employee_documents
+                        SET doc_number = ?, issue_date = ?, expiry_date = ?, notes = ?
+                        WHERE id = ?
+                    """, (arca_id, f_ini, f_fin, note_txt, existing_doc['id']))
+                else:
+                    conn.execute("""
+                        INSERT INTO employee_documents (employee_id, doc_type, doc_number, issue_date, expiry_date, notes)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                    """, (emp_id, dtype, arca_id, f_ini, f_fin, note_txt))
+                synced_docs += 1
+
+        if active_dnis:
+            placeholders = ','.join(['?'] * len(active_dnis))
+            conn.execute(
+                f"UPDATE employees SET is_active = 0 WHERE document_number IS NULL OR TRIM(document_number) NOT IN ({placeholders})",
+                tuple(active_dnis)
+            )
+
+        conn.commit()
+        return {'ok': True, 'employees_synced': synced_emps, 'documents_synced': synced_docs}
     except Exception as e:
         return {'ok': False, 'error': str(e)}
     finally:
